@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowRight, FileText, Lightbulb, PenLine, Search } from "lucide-react";
+import { ArrowRight, CalendarClock, FileText, Lightbulb, PenLine, Search } from "lucide-react";
 import { Badge, Button, Card, EmptyState, ErrorState, Skeleton } from "../ui";
 import { useArticles, useIsWriting, useWriteArticle } from "../../lib/queries";
 import type { ArticleItem } from "../../lib/types";
@@ -9,7 +9,19 @@ import { cn, formatDate, timeAgo } from "../../lib/utils";
 type View = "written" | "unwritten";
 
 export const articleStatusTone = (s: string | null) =>
-  s === "published" ? ("success" as const) : s === "draft" ? ("warning" as const) : ("neutral" as const);
+  s === "published" || s === "publish"
+    ? ("success" as const)
+    : s === "draft"
+      ? ("warning" as const)
+      : s === "scheduled" || s === "publishing"
+        ? ("info" as const)
+        : s === "schedule_failed"
+          ? ("danger" as const)
+          : ("neutral" as const);
+
+/** Turns a raw status into a readable label. */
+export const articleStatusLabel = (s: string | null) =>
+  s === "schedule_failed" ? "Schedule failed" : s === "publishing" ? "Publishing" : (s ?? "draft");
 
 export function ArticlesTab({ websiteId, onNavigate }: { websiteId: number; onNavigate: (t: "topics") => void }) {
   const { data, isLoading, error, refetch } = useArticles(websiteId);
@@ -124,12 +136,18 @@ function WrittenRow({ websiteId, article }: { websiteId: number; article: Articl
       </span>
       <div className="min-w-0 flex-1">
         <h3 className="truncate text-sm font-semibold text-ink group-hover:text-brand-700 dark:group-hover:text-brand-300">{article.title}</h3>
-        <p className="mt-0.5 text-xs text-ink-3" title={formatDate(article.created_at, true)}>
-          Created {timeAgo(article.created_at)}
-        </p>
+        {article.status === "scheduled" && article.scheduled_at ? (
+          <p className="mt-0.5 flex items-center gap-1 text-xs text-sky-600 dark:text-sky-400" title={formatDate(article.scheduled_at, true)}>
+            <CalendarClock className="size-3.5" /> Publishes {formatDate(article.scheduled_at, true)}
+          </p>
+        ) : (
+          <p className="mt-0.5 text-xs text-ink-3" title={formatDate(article.created_at, true)}>
+            Created {timeAgo(article.created_at)}
+          </p>
+        )}
       </div>
       <Badge tone={articleStatusTone(article.status)} className="capitalize">
-        {article.status ?? "draft"}
+        {articleStatusLabel(article.status)}
       </Badge>
       <ArrowRight className="hidden size-4 text-ink-3 transition group-hover:translate-x-0.5 group-hover:text-ink sm:block" />
     </Link>

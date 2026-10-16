@@ -15,6 +15,8 @@ class Settings(BaseSettings):
     DATAFORSEO_PASSWORD: str
     wordpress_credentials_key: str = ""
     wordpress_request_timeout_seconds: int = 30
+    scheduler_enabled: bool = True
+    scheduler_poll_seconds: int = 30
 
     model_config = SettingsConfigDict(
         env_file=".env",

@@ -1,15 +1,25 @@
 from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 from app.db.database import get_db
 from app.models.article import Article
+from app.models.wordpress_integration import WordPressIntegration
 from app.schemas.article import ArticleDetailResponse
 from app.schemas.article import (
+    ArticleScheduleRequest,
     ArticleUpdateRequest,
 )
 from app.schemas.wordpress import WordPressPublishRequest, WordPressPublishResponse
 from app.services.credential_cipher import (
     CredentialConfigurationError,
     CredentialDecryptionError,
+)
+from app.services.scheduler import (
+    STATUS_FAILED,
+    STATUS_SCHEDULED,
+    isoformat_utc,
+    to_naive_utc,
+    utc_now,
 )
 from app.services.wordpress import (
     WordPressConfigurationError,
@@ -22,6 +32,25 @@ router = APIRouter(
     prefix="/articles",
     tags=["Articles"]
 )
+
+
+def article_detail(article: Article) -> ArticleDetailResponse:
+    return ArticleDetailResponse(
+        id=article.id,
+        website_id=article.website_id,
+        topic_id=article.topic_id,
+        title=article.title,
+        meta_title=article.meta_title,
+        meta_description=article.meta_description,
+        content=article.content,
+        faq=article.faq,
+        status=article.status,
+        wp_post_id=article.wp_post_id,
+        wp_link=article.wp_link,
+        scheduled_at=isoformat_utc(article.scheduled_at),
+        created_at=str(article.created_at),
+    )
+
 
 @router.get(
     "/{article_id}",
@@ -43,22 +72,7 @@ def get_article(
             detail="Article not found"
         )
 
-    return ArticleDetailResponse(
-        id=article.id,
-        website_id=article.website_id,
-        topic_id=article.topic_id,
-        title=article.title,
-        meta_title=article.meta_title,
-        meta_description=article.meta_description,
-        content=article.content,
-        faq=article.faq,
-        status=article.status,
-        wp_post_id=article.wp_post_id,
-        wp_link=article.wp_link,
-        created_at=str(
-            article.created_at
-        ),
-    )
+    return article_detail(article)
 
 @router.put(
     "/{article_id}",
@@ -127,3 +141,62 @@ def publish_article(
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     except WordPressPublishError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+
+@router.post(
+    "/{article_id}/schedule",
+    response_model=ArticleDetailResponse,
+)
+def schedule_article(
+    article_id: int,
+    payload: ArticleScheduleRequest,
+    db: Session = Depends(get_db),
+):
+    article = db.get(Article, article_id)
+    if article is None:
+        raise HTTPException(status_code=404, detail="Article not found")
+
+    scheduled_at = to_naive_utc(payload.scheduled_at)
+    if scheduled_at <= utc_now():
+        raise HTTPException(
+            status_code=422,
+            detail="Choose a time in the future to schedule this article.",
+        )
+
+    integration = db.scalar(
+        select(WordPressIntegration).where(
+            WordPressIntegration.website_id == article.website_id,
+            WordPressIntegration.status == "connected",
+        )
+    )
+    if integration is None or not integration.application_password_encrypted:
+        raise HTTPException(
+            status_code=409,
+            detail="Connect WordPress before scheduling this article to publish.",
+        )
+
+    article.scheduled_at = scheduled_at
+    article.status = STATUS_SCHEDULED
+    db.commit()
+    db.refresh(article)
+    return article_detail(article)
+
+
+@router.delete(
+    "/{article_id}/schedule",
+    response_model=ArticleDetailResponse,
+)
+def unschedule_article(
+    article_id: int,
+    db: Session = Depends(get_db),
+):
+    article = db.get(Article, article_id)
+    if article is None:
+        raise HTTPException(status_code=404, detail="Article not found")
+
+    if article.status in {STATUS_SCHEDULED, STATUS_FAILED}:
+        article.status = "draft"
+    article.scheduled_at = None
+    db.commit()
+    db.refresh(article)
+    return article_detail(article)

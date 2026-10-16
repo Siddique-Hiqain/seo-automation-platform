@@ -10,7 +10,7 @@ const SECTIONS: { to: string; label: string; icon: LucideIcon; soon?: boolean }[
   { to: "assets", label: "Assets", icon: ImageIcon, soon: true },
   { to: "brand", label: "Brand", icon: Sparkles },
   { to: "integrations", label: "Integrations", icon: Blocks },
-  { to: "schedule", label: "Schedule", icon: CalendarClock, soon: true },
+  { to: "schedule", label: "Schedule", icon: CalendarClock },
 ];
 
 export function SettingsLayout() {

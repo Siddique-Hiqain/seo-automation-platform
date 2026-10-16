@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useBlocker, useParams } from "react-router-dom";
 import { toast } from "sonner";
 import {
   AlertCircle,
+  CalendarClock,
   CheckCircle2,
   ChevronLeft,
   Clock,
@@ -24,14 +25,16 @@ import {
 } from "lucide-react";
 import { Badge, Button, ButtonLink, Card, Dialog, ErrorState, ProgressRing, Skeleton } from "../components/ui";
 import { Markdown } from "../components/Markdown";
-import { articleStatusTone } from "../components/website/ArticlesTab";
+import { articleStatusLabel, articleStatusTone } from "../components/website/ArticlesTab";
 import { NotFoundPage } from "./NotFoundPage";
 import { ApiError } from "../lib/api";
 import {
   errorMessage,
   useArticle,
   usePublishArticle,
+  useScheduleArticle,
   useTopics,
+  useUnscheduleArticle,
   useUpdateArticle,
   useWebsite,
   useWordPressIntegration,
@@ -84,11 +87,14 @@ function Editor({ article }: { article: ArticleDetail }) {
   const update = useUpdateArticle(article.id);
   const integration = useWordPressIntegration(article.website_id);
   const publish = usePublishArticle(article.id, article.website_id);
+  const schedule = useScheduleArticle(article.id, article.website_id);
+  const unschedule = useUnscheduleArticle(article.id, article.website_id);
 
   const [saved, setSaved] = useState<Draft>(() => fromArticle(article));
   const [draft, setDraft] = useState<Draft>(saved);
   const [mode, setMode] = useState<"preview" | "write">("preview");
   const [keyword, setKeyword] = useState<string>("");
+  const [scheduleOpen, setScheduleOpen] = useState(false);
   const previewRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -186,7 +192,7 @@ function Editor({ article }: { article: ArticleDetail }) {
           <div className="min-w-0 max-w-4xl">
             <div className="flex flex-wrap items-center gap-2">
               <Badge tone={articleStatusTone(article.status)} className="capitalize">
-                {article.status}
+                {articleStatusLabel(article.status)}
               </Badge>
               {dirty ? (
                 <Badge tone="warning" dot>
@@ -251,6 +257,15 @@ function Editor({ article }: { article: ArticleDetail }) {
                   {article.wp_post_id ? "Update draft" : "Send draft"}
                 </Button>
                 <Button
+                  variant="secondary"
+                  icon={CalendarClock}
+                  onClick={() => setScheduleOpen(true)}
+                  disabled={dirty}
+                  title={dirty ? "Save your changes before scheduling this article" : "Schedule automatic publishing"}
+                >
+                  {article.status === "scheduled" ? "Reschedule" : "Schedule"}
+                </Button>
+                <Button
                   icon={Globe}
                   onClick={() => {
                     if (window.confirm("Publish this article live on your WordPress site now?")) {
@@ -272,6 +287,13 @@ function Editor({ article }: { article: ArticleDetail }) {
           </div>
         </div>
       </div>
+
+      <ScheduleBanner
+        article={article}
+        onReschedule={() => setScheduleOpen(true)}
+        onCancel={() => unschedule.mutate()}
+        cancelling={unschedule.isPending}
+      />
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
         {/* Main column */}
@@ -397,7 +419,158 @@ function Editor({ article }: { article: ArticleDetail }) {
           </>
         }
       />
+
+      <ScheduleDialog
+        open={scheduleOpen}
+        onClose={() => scheduleOpen && !schedule.isPending && setScheduleOpen(false)}
+        current={article.scheduled_at}
+        pending={schedule.isPending}
+        onSubmit={(iso) => schedule.mutate(iso, { onSuccess: () => setScheduleOpen(false) })}
+      />
     </div>
+  );
+}
+
+/* ------------------------------ Schedule ------------------------------ */
+
+/** A Date → value for <input type="datetime-local">, in the browser's local time. */
+function toLocalInputValue(d: Date): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function ScheduleBanner({
+  article,
+  onReschedule,
+  onCancel,
+  cancelling,
+}: {
+  article: ArticleDetail;
+  onReschedule: () => void;
+  onCancel: () => void;
+  cancelling: boolean;
+}) {
+  if (article.status === "schedule_failed") {
+    return (
+      <div className="flex flex-col gap-3 rounded-2xl border border-rose-500/25 bg-rose-500/5 p-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex gap-3">
+          <AlertCircle className="mt-0.5 size-5 shrink-0 text-rose-600" />
+          <div>
+            <p className="text-sm font-semibold text-rose-700 dark:text-rose-400">Scheduled publishing failed</p>
+            <p className="mt-0.5 text-sm text-ink-2">
+              WordPress didn't accept this article at its scheduled time. Check the WordPress connection, then try again.
+            </p>
+          </div>
+        </div>
+        <div className="flex shrink-0 gap-2">
+          <Button variant="secondary" size="sm" onClick={onCancel} loading={cancelling}>
+            Dismiss
+          </Button>
+          <Button size="sm" icon={CalendarClock} onClick={onReschedule}>
+            Reschedule
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
+  if (article.status !== "scheduled" || !article.scheduled_at) return null;
+
+  return (
+    <div className="flex flex-col gap-3 rounded-2xl border border-sky-500/25 bg-sky-500/5 p-4 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex gap-3">
+        <CalendarClock className="mt-0.5 size-5 shrink-0 text-sky-600 dark:text-sky-400" />
+        <div>
+          <p className="text-sm font-semibold text-sky-700 dark:text-sky-300">Scheduled to publish</p>
+          <p className="mt-0.5 text-sm text-ink-2">
+            This article will publish to WordPress on <span className="font-medium text-ink">{formatDate(article.scheduled_at, true)}</span>.
+          </p>
+        </div>
+      </div>
+      <div className="flex shrink-0 gap-2">
+        <Button variant="secondary" size="sm" onClick={onCancel} loading={cancelling}>
+          Cancel schedule
+        </Button>
+        <Button variant="secondary" size="sm" icon={CalendarClock} onClick={onReschedule}>
+          Change time
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function ScheduleDialog({
+  open,
+  onClose,
+  current,
+  pending,
+  onSubmit,
+}: {
+  open: boolean;
+  onClose: () => void;
+  current: string | null;
+  pending: boolean;
+  onSubmit: (iso: string) => void;
+}) {
+  const [value, setValue] = useState("");
+  const [error, setError] = useState<string | null>(null);
+
+  // Seed with the current schedule, or one hour out, each time the dialog opens.
+  useEffect(() => {
+    if (!open) return;
+    const base = current ? new Date(current) : new Date(Date.now() + 60 * 60 * 1000);
+    setValue(Number.isNaN(base.getTime()) ? toLocalInputValue(new Date(Date.now() + 60 * 60 * 1000)) : toLocalInputValue(base));
+    setError(null);
+  }, [open, current]);
+
+  const submit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const when = new Date(value);
+    if (!value || Number.isNaN(when.getTime())) {
+      setError("Pick a date and time.");
+      return;
+    }
+    if (when.getTime() <= Date.now()) {
+      setError("Choose a time in the future.");
+      return;
+    }
+    onSubmit(when.toISOString());
+  };
+
+  return (
+    <Dialog
+      open={open}
+      onClose={onClose}
+      title="Schedule publishing"
+      description="Choose when this article should publish automatically to WordPress."
+    >
+      <form onSubmit={submit}>
+        <label htmlFor="schedule-at" className="block text-sm font-medium text-ink">
+          Publish date and time
+        </label>
+        <input
+          id="schedule-at"
+          type="datetime-local"
+          className="input mt-2"
+          value={value}
+          min={toLocalInputValue(new Date())}
+          onChange={(e) => {
+            setValue(e.target.value);
+            setError(null);
+          }}
+        />
+        <p className="mt-2 text-xs text-ink-3">Uses your computer's time zone. The article publishes within a minute of this time.</p>
+        {error && <p role="alert" className="mt-3 text-sm text-rose-600">{error}</p>}
+        <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <Button type="button" variant="secondary" onClick={onClose} disabled={pending}>
+            Cancel
+          </Button>
+          <Button type="submit" icon={CalendarClock} loading={pending}>
+            Schedule publishing
+          </Button>
+        </div>
+      </form>
+    </Dialog>
   );
 }
 

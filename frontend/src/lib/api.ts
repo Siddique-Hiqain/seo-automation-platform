@@ -136,4 +136,8 @@ export const api = {
     request<void>(`/api/integrations/wordpress/websites/${websiteId}`, { method: "DELETE" }),
   publishArticle: (articleId: number, status: "draft" | "publish") =>
     post<WordPressPublishResponse>(`/api/articles/${articleId}/publish`, { status }),
+  scheduleArticle: (articleId: number, scheduledAt: string) =>
+    post<ArticleDetail>(`/api/articles/${articleId}/schedule`, { scheduled_at: scheduledAt }),
+  unscheduleArticle: (articleId: number) =>
+    request<ArticleDetail>(`/api/articles/${articleId}/schedule`, { method: "DELETE" }),
 };

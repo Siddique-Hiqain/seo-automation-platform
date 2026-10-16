@@ -261,3 +261,30 @@ export function usePublishArticle(articleId: number, websiteId: number) {
     onError: (e) => toast.error(errorMessage(e)),
   });
 }
+
+export function useScheduleArticle(articleId: number, websiteId: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    // `scheduledAt` is an ISO 8601 UTC instant (…Z).
+    mutationFn: (scheduledAt: string) => api.scheduleArticle(articleId, scheduledAt),
+    onSuccess: (article) => {
+      qc.setQueryData(keys.article(articleId), article);
+      qc.invalidateQueries({ queryKey: keys.articles(websiteId) });
+      toast.success("Article scheduled. It will publish automatically.");
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+}
+
+export function useUnscheduleArticle(articleId: number, websiteId: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.unscheduleArticle(articleId),
+    onSuccess: (article) => {
+      qc.setQueryData(keys.article(articleId), article);
+      qc.invalidateQueries({ queryKey: keys.articles(websiteId) });
+      toast.success("Schedule cancelled.");
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+}

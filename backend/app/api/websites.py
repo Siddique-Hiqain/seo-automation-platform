@@ -74,6 +74,7 @@ from app.schemas.topic_score import (
     TopicScoreResponse,
 )
 from app.models.article import Article
+from app.services.scheduler import isoformat_utc
 
 
 
@@ -860,6 +861,9 @@ def get_articles(
                     topic_id=topic.id,
                     title=article.title,
                     status=article.status,
+                    scheduled_at=isoformat_utc(
+                        article.scheduled_at
+                    ),
                     created_at=str(
                         article.created_at
                     ),

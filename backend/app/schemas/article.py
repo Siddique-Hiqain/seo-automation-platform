@@ -1,3 +1,5 @@
+from datetime import datetime
+
 from pydantic import BaseModel
 
 
@@ -10,6 +12,7 @@ class ArticleItem(BaseModel):
     topic_id: int
     title: str
     status: str | None = None
+    scheduled_at: str | None = None
     created_at: str | None = None
 
 class ArticleListResponse(BaseModel):
@@ -28,7 +31,13 @@ class ArticleDetailResponse(BaseModel):
     status: str
     wp_post_id: int | None = None
     wp_link: str | None = None
+    scheduled_at: str | None = None
     created_at: str | None = None
+
+class ArticleScheduleRequest(BaseModel):
+    # An ISO 8601 instant. Clients send UTC (e.g. "2026-10-20T14:30:00Z"); an
+    # offset is accepted too. A naive value is treated as UTC.
+    scheduled_at: datetime
 
 class ArticleUpdateRequest(BaseModel):
     title: str | None = None

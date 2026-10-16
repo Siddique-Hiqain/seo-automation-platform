@@ -1,3 +1,5 @@
+from contextlib import asynccontextmanager
+
 from fastapi import APIRouter, FastAPI
 from sqlalchemy import text
 from app.core.config import settings
@@ -5,13 +7,26 @@ from app.db.database import engine
 from app.api.websites import router as websites_router
 from app.api.articles import router as articles_router
 from app.api.wordpress import router as wordpress_router
+from app.services.scheduler import start_scheduler, stop_scheduler
 from app.vector_store.qdrant import qdrant_client
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # Publish scheduled articles from within the API process. Off during tests.
+    if settings.scheduler_enabled and settings.app_env != "test":
+        start_scheduler()
+    try:
+        yield
+    finally:
+        await stop_scheduler()
 
 
 app = FastAPI(
     title=settings.app_name,
     version="0.1.0",
     debug=settings.app_debug,
+    lifespan=lifespan,
 )
 
 # Routes defined in app/api all share the /api prefix.

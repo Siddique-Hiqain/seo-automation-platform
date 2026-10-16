@@ -1,6 +1,7 @@
 import { useState, type FormEvent, type ReactNode } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import {
+  ArrowRight,
   Award,
   Blocks,
   CalendarClock,
@@ -19,11 +20,12 @@ import {
   Wrench,
   type LucideIcon,
 } from "lucide-react";
-import { Badge, Button, Dialog, buttonClass, ErrorState, Skeleton, Spinner, StatusBadge } from "../../../components/ui";
+import { Badge, Button, Dialog, buttonClass, EmptyState, ErrorState, Skeleton, Spinner, StatusBadge } from "../../../components/ui";
+import { articleStatusLabel, articleStatusTone } from "../../../components/website/ArticlesTab";
 import { api } from "../../../lib/api";
 import { forgetCompany } from "../../../lib/company";
 import { usePipeline } from "../../../lib/pipeline";
-import { errorMessage, useDeleteWebsite, useDisconnectWordPress, useProfile, useWordPressIntegration } from "../../../lib/queries";
+import { errorMessage, useArticles, useDeleteWebsite, useDisconnectWordPress, useProfile, useWordPressIntegration } from "../../../lib/queries";
 import { clearRunLog } from "../../../lib/runLog";
 import type { BusinessProfile } from "../../../lib/types";
 import { formatDate, toText } from "../../../lib/utils";
@@ -428,9 +430,56 @@ export function IntegrationsSettings() {
 }
 
 export function ScheduleSettings() {
+  const company = useCompany();
+  const { data, isLoading, error, refetch } = useArticles(company.id);
+
+  const scheduled = (data?.written ?? [])
+    .filter((a) => a.status === "scheduled" || a.status === "schedule_failed")
+    .sort((a, b) => (a.scheduled_at ?? "").localeCompare(b.scheduled_at ?? ""));
+
   return (
-    <SettingsPanel title="Schedule" badge={<SoonBadge />} description="Choose when new articles are written and published.">
-      <YetToCome icon={CalendarClock} text="Scheduling is yet to come." />
+    <SettingsPanel title="Schedule" description="Articles queued to publish automatically on your WordPress site.">
+      {isLoading ? (
+        <div className="space-y-3">
+          <Skeleton className="h-16 w-full" />
+          <Skeleton className="h-16 w-full" />
+        </div>
+      ) : error ? (
+        <ErrorState error={error} onRetry={() => refetch()} />
+      ) : scheduled.length === 0 ? (
+        <EmptyState
+          icon={CalendarClock}
+          title="Nothing scheduled"
+          description="Open any written article and choose “Schedule” to have it publish automatically at a time you pick."
+          action={
+            <Link to={`/c/${company.id}/articles`} className={buttonClass("secondary", "md")}>
+              Go to articles <ArrowRight className="size-4" />
+            </Link>
+          }
+        />
+      ) : (
+        <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line">
+          {scheduled.map((a) => (
+            <li key={a.id}>
+              <Link to={`/c/${company.id}/articles/${a.id}`} className="group flex items-center gap-4 p-4 transition hover:bg-surface-2/50">
+                <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-sky-500/10 text-sky-600 dark:text-sky-400">
+                  <CalendarClock className="size-4" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <h3 className="truncate text-sm font-semibold text-ink group-hover:text-brand-700 dark:group-hover:text-brand-300">{a.title}</h3>
+                  <p className="mt-0.5 text-xs text-ink-3">
+                    {a.scheduled_at ? `Publishes ${formatDate(a.scheduled_at, true)}` : "Awaiting a publish time"}
+                  </p>
+                </div>
+                <Badge tone={articleStatusTone(a.status)} className="capitalize">
+                  {articleStatusLabel(a.status)}
+                </Badge>
+                <ArrowRight className="hidden size-4 text-ink-3 transition group-hover:translate-x-0.5 group-hover:text-ink sm:block" />
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
     </SettingsPanel>
   );
 }

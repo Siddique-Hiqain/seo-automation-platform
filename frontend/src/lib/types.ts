@@ -87,6 +87,7 @@ export interface ArticleItem {
   topic_id: number;
   title: string;
   status: string | null;
+  scheduled_at?: string | null;
   created_at: string | null;
 }
 
@@ -109,6 +110,7 @@ export interface ArticleDetail {
   status: string;
   wp_post_id: number | null;
   wp_link: string | null;
+  scheduled_at: string | null;
   created_at: string | null;
 }
 

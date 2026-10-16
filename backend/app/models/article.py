@@ -98,6 +98,13 @@ class Article(Base):
     )
 
 
+    scheduled_at: Mapped[datetime | None] = mapped_column(
+        DateTime,
+        nullable=True,
+        index=True,
+    )
+
+
     created_at: Mapped[datetime] = mapped_column(
         DateTime,
         server_default=func.now(),
