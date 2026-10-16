@@ -3,6 +3,7 @@ import { Link, useBlocker, useParams } from "react-router-dom";
 import { toast } from "sonner";
 import {
   AlertCircle,
+  BarChart3,
   CalendarClock,
   CheckCircle2,
   ChevronLeft,
@@ -31,6 +32,7 @@ import { ApiError } from "../lib/api";
 import {
   errorMessage,
   useArticle,
+  useArticleMetrics,
   usePublishArticle,
   useScheduleArticle,
   useTopics,
@@ -400,6 +402,8 @@ function Editor({ article }: { article: ArticleDetail }) {
           </Card>
 
           <SeoScore checks={analysis.checks} score={analysis.score} keyword={keyword} keywords={topic?.keyword_ideas ?? []} onKeyword={setKeyword} />
+
+          <SearchPerformance articleId={article.id} />
         </aside>
       </div>
 
@@ -729,6 +733,49 @@ function SeoScore({
           </li>
         ))}
       </ul>
+    </Card>
+  );
+}
+
+function SearchPerformance({ articleId }: { articleId: number }) {
+  const { data, isLoading } = useArticleMetrics(articleId);
+
+  const stat = (label: string, value: string) => (
+    <div className="rounded-xl border border-line bg-surface p-3">
+      <div className="text-xs text-ink-3">{label}</div>
+      <div className="mt-1 text-lg font-semibold tabular-nums text-ink">{value}</div>
+    </div>
+  );
+
+  return (
+    <Card className="p-5">
+      <div className="flex items-center gap-2">
+        <BarChart3 className="size-4 text-brand-600 dark:text-brand-400" />
+        <h2 className="text-sm font-semibold text-ink">Search performance</h2>
+      </div>
+      {isLoading ? (
+        <div className="mt-4 grid grid-cols-2 gap-3">
+          {Array.from({ length: 4 }, (_, i) => (
+            <Skeleton key={i} className="h-16 w-full" />
+          ))}
+        </div>
+      ) : !data || !data.has_data ? (
+        <p className="mt-3 text-xs leading-relaxed text-ink-3">
+          {data?.property
+            ? "No Search Console data yet. It appears a couple of days after Google indexes this article."
+            : "Connect Google Search Console in Settings → Integrations to see clicks, impressions and position here."}
+        </p>
+      ) : (
+        <>
+          <p className="mt-1 text-xs text-ink-3">Last 30 days · updates daily</p>
+          <div className="mt-4 grid grid-cols-2 gap-3">
+            {stat("Clicks", data.totals.clicks.toLocaleString())}
+            {stat("Impressions", data.totals.impressions.toLocaleString())}
+            {stat("CTR", `${(data.totals.ctr * 100).toFixed(1)}%`)}
+            {stat("Avg. position", data.totals.position ? data.totals.position.toFixed(1) : "—")}
+          </div>
+        </>
+      )}
     </Card>
   );
 }

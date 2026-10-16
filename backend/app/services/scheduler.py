@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
 from sqlalchemy import select, update
 
@@ -139,6 +139,34 @@ def _recover_orphaned_claims() -> None:
         db.close()
 
 
+_last_metrics_sync: date | None = None
+
+
+def _run_metrics_sync() -> None:
+    from app.services.google_search_console import sync_all_connected
+
+    db = SessionLocal()
+    try:
+        updated = sync_all_connected(db)
+        if updated:
+            logger.info("Search Console sync updated %s metric row(s)", updated)
+    finally:
+        db.close()
+
+
+async def _maybe_sync_metrics() -> None:
+    """Pull Search Console data once per day (and once at startup)."""
+    global _last_metrics_sync
+    today = utc_now().date()
+    if _last_metrics_sync == today:
+        return
+    _last_metrics_sync = today
+    try:
+        await asyncio.to_thread(_run_metrics_sync)
+    except Exception:
+        logger.exception("Search Console metrics sync failed")
+
+
 async def _run_loop() -> None:
     interval = max(5, settings.scheduler_poll_seconds)
     logger.info("Scheduled-publish poller started (every %ss)", interval)
@@ -151,6 +179,7 @@ async def _run_loop() -> None:
             due = await asyncio.to_thread(_claim_due_article_ids, utc_now())
             for article_id in due:
                 await asyncio.to_thread(_publish_due_article, article_id)
+            await _maybe_sync_metrics()
         except asyncio.CancelledError:
             raise
         except Exception:  # keep the loop alive across transient DB/network errors

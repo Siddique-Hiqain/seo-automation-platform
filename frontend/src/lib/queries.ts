@@ -11,6 +11,8 @@ export const keys = {
   articles: (id: number) => ["website", id, "articles"] as const,
   article: (id: number) => ["article", id] as const,
   wordpressIntegration: (id: number) => ["website", id, "wordpress-integration"] as const,
+  gscIntegration: (id: number) => ["website", id, "gsc-integration"] as const,
+  articleMetrics: (id: number) => ["article", id, "search-metrics"] as const,
 };
 
 export const errorMessage = (e: unknown) =>
@@ -89,6 +91,75 @@ export function useDisconnectWordPress(websiteId: number) {
       qc.setQueryData(keys.wordpressIntegration(websiteId), null);
       toast.success("WordPress disconnected from Hiqain.");
     },
+  });
+}
+
+/* ----------------------- Google Search Console ----------------------- */
+
+export async function fetchGscIntegration(websiteId: number) {
+  try {
+    return await api.getGscIntegration(websiteId);
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 404) return null;
+    throw e;
+  }
+}
+
+export function useGscIntegration(websiteId: number) {
+  return useQuery({
+    queryKey: keys.gscIntegration(websiteId),
+    queryFn: () => fetchGscIntegration(websiteId),
+  });
+}
+
+export function useConnectGsc(websiteId: number) {
+  return useMutation({
+    mutationFn: () => api.connectGsc(websiteId),
+    onSuccess: ({ authorization_url }) => {
+      // Hand off to Google's consent screen.
+      window.location.href = authorization_url;
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+}
+
+export function useSelectGscProperty(websiteId: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (property: string) => api.selectGscProperty(websiteId, property),
+    onSuccess: (integration) => {
+      qc.setQueryData(keys.gscIntegration(websiteId), integration);
+      toast.success("Search Console property connected.");
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+}
+
+export function useDisconnectGsc(websiteId: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.disconnectGsc(websiteId),
+    onSuccess: () => {
+      qc.setQueryData(keys.gscIntegration(websiteId), null);
+      toast.success("Google Search Console disconnected.");
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+}
+
+export async function fetchArticleMetrics(articleId: number) {
+  try {
+    return await api.getArticleMetrics(articleId);
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 404) return null;
+    throw e;
+  }
+}
+
+export function useArticleMetrics(articleId: number) {
+  return useQuery({
+    queryKey: keys.articleMetrics(articleId),
+    queryFn: () => fetchArticleMetrics(articleId),
   });
 }
 

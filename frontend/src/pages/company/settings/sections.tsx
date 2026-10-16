@@ -1,8 +1,10 @@
-import { useState, type FormEvent, type ReactNode } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { toast } from "sonner";
 import {
   ArrowRight,
   Award,
+  BarChart3,
   Blocks,
   CalendarClock,
   CheckCircle2,
@@ -25,7 +27,18 @@ import { articleStatusLabel, articleStatusTone } from "../../../components/websi
 import { api } from "../../../lib/api";
 import { forgetCompany } from "../../../lib/company";
 import { usePipeline } from "../../../lib/pipeline";
-import { errorMessage, useArticles, useDeleteWebsite, useDisconnectWordPress, useProfile, useWordPressIntegration } from "../../../lib/queries";
+import {
+  errorMessage,
+  useArticles,
+  useConnectGsc,
+  useDeleteWebsite,
+  useDisconnectGsc,
+  useDisconnectWordPress,
+  useGscIntegration,
+  useProfile,
+  useSelectGscProperty,
+  useWordPressIntegration,
+} from "../../../lib/queries";
 import { clearRunLog } from "../../../lib/runLog";
 import type { BusinessProfile } from "../../../lib/types";
 import { formatDate, toText } from "../../../lib/utils";
@@ -315,6 +328,15 @@ export function AssetsSettings() {
 }
 
 export function IntegrationsSettings() {
+  return (
+    <div className="space-y-6">
+      <WordPressPanel />
+      <GoogleSearchConsolePanel />
+    </div>
+  );
+}
+
+function WordPressPanel() {
   const company = useCompany();
   const integration = useWordPressIntegration(company.id);
   const disconnect = useDisconnectWordPress(company.id);
@@ -422,6 +444,139 @@ export function IntegrationsSettings() {
             <p className="mt-1">
               Before clicking Connect in WordPress, ask your site administrator to set <code>SEOA_API_BASE</code> to the public HTTPS FastAPI URL and <code>SEOA_APP_URL</code> to this dashboard URL in <code>wp-config.php</code>. The supplied ZIP otherwise points to localhost. Exact examples are in WORDPRESS-SETUP.md.
             </p>
+          </div>
+        </div>
+      )}
+    </SettingsPanel>
+  );
+}
+
+function GoogleSearchConsolePanel() {
+  const company = useCompany();
+  const integration = useGscIntegration(company.id);
+  const connect = useConnectGsc(company.id);
+  const selectProperty = useSelectGscProperty(company.id);
+  const disconnect = useDisconnectGsc(company.id);
+  const [params, setParams] = useSearchParams();
+  const [choice, setChoice] = useState<string>("");
+
+  // React to the OAuth callback redirect (?gsc=connected|select|error) once.
+  useEffect(() => {
+    const gsc = params.get("gsc");
+    if (!gsc) return;
+    if (gsc === "connected") toast.success("Google Search Console connected.");
+    else if (gsc === "select") toast.info("Choose which Search Console property to connect.");
+    else if (gsc === "error") toast.error(params.get("reason") || "Could not connect Google Search Console.");
+    integration.refetch();
+    const next = new URLSearchParams(params);
+    next.delete("gsc");
+    next.delete("reason");
+    setParams(next, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const data = integration.data;
+  const options = data?.properties ?? [];
+  const activeChoice = choice || options[0]?.property || "";
+
+  return (
+    <SettingsPanel
+      title="Analytics"
+      badge={
+        data?.status === "connected" ? (
+          <Badge tone="success" dot>
+            Connected
+          </Badge>
+        ) : (
+          <Badge tone="neutral">Not connected</Badge>
+        )
+      }
+      description="Receive article performance insights and make optimizations."
+    >
+      {integration.isLoading ? (
+        <div className="space-y-3">
+          <Skeleton className="h-16 w-full" />
+          <Skeleton className="h-12 w-full" />
+        </div>
+      ) : integration.error ? (
+        <ErrorState error={integration.error} onRetry={() => integration.refetch()} />
+      ) : data?.status === "connected" ? (
+        <div className="space-y-5">
+          <div className="flex gap-3 rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-4">
+            <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-emerald-500/10 text-emerald-600">
+              <CheckCircle2 className="size-4" />
+            </span>
+            <div className="min-w-0">
+              <div className="text-sm font-semibold text-ink">Google Search Console is connected</div>
+              <p className="mt-0.5 text-sm text-ink-2">
+                Published articles show clicks, impressions and position, refreshed daily.
+              </p>
+            </div>
+          </div>
+          <dl className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <dt className="text-xs font-medium text-ink-3">Property</dt>
+              <dd className="mt-1 text-sm font-medium break-all text-ink">{data.property}</dd>
+            </div>
+            <div>
+              <dt className="text-xs font-medium text-ink-3">Connected</dt>
+              <dd className="mt-1 text-sm font-medium text-ink">{formatDate(data.connected_at)}</dd>
+            </div>
+          </dl>
+          <button
+            type="button"
+            onClick={() => disconnect.mutate()}
+            disabled={disconnect.isPending}
+            className={buttonClass("secondary", "sm")}
+          >
+            {disconnect.isPending ? "Disconnecting…" : "Disconnect"}
+          </button>
+          <p className="text-xs text-ink-3">
+            Disconnecting revokes Hiqain's access token and removes it here.
+          </p>
+        </div>
+      ) : data?.status === "pending" && options.length > 0 ? (
+        <div className="space-y-4">
+          <p className="text-sm text-ink-2">
+            We found multiple Search Console properties on this Google account. Choose the one to connect.
+          </p>
+          <div className="space-y-2">
+            {options.map((o) => (
+              <label
+                key={o.property}
+                className="flex cursor-pointer items-center gap-3 rounded-xl border border-line p-3.5 text-sm hover:bg-surface-2/50 has-checked:border-brand-500 has-checked:bg-brand-500/5"
+              >
+                <input
+                  type="radio"
+                  name="gsc-property"
+                  value={o.property}
+                  checked={activeChoice === o.property}
+                  onChange={(e) => setChoice(e.target.value)}
+                  className="size-4 accent-brand-600"
+                />
+                <span className="min-w-0 break-all font-medium text-ink">{o.property}</span>
+                {o.permission && <span className="ml-auto shrink-0 text-xs text-ink-3">{o.permission}</span>}
+              </label>
+            ))}
+          </div>
+          <Button icon={BarChart3} loading={selectProperty.isPending} onClick={() => selectProperty.mutate(activeChoice)} disabled={!activeChoice}>
+            Connect property
+          </Button>
+        </div>
+      ) : (
+        <div className="rounded-2xl border border-line p-6">
+          <span className="grid size-12 place-items-center rounded-2xl bg-surface-2 text-ink-3">
+            <BarChart3 className="size-5" />
+          </span>
+          <h3 className="mt-4 text-sm font-semibold text-ink">Connect Google Search Console</h3>
+          <p className="mt-1 max-w-2xl text-sm text-ink-2">
+            Sign in with Google and approve read-only Search Console access, then pick the property for{" "}
+            <span className="font-medium">{company.website.url}</span>. We use it to show how each article performs in search.
+          </p>
+          <div className="mt-5">
+            <Button icon={BarChart3} loading={connect.isPending} onClick={() => connect.mutate()}>
+              Connect
+            </Button>
           </div>
         </div>
       )}

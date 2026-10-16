@@ -143,6 +143,45 @@ export interface WordPressPublishResponse {
   status: string;
 }
 
+export interface GscProperty {
+  property: string;
+  permission: string | null;
+}
+
+export interface GscIntegration {
+  id: number;
+  website_id: number;
+  status: "pending" | "connected" | "disconnected" | (string & {});
+  property: string | null;
+  properties: GscProperty[];
+  connected_at: string | null;
+}
+
+export interface GscConnectResponse {
+  authorization_url: string;
+}
+
+export interface SearchMetricPoint {
+  date: string;
+  clicks: number;
+  impressions: number;
+  ctr: number;
+  position: number;
+}
+
+export interface ArticleSearchMetrics {
+  article_id: number;
+  property: string | null;
+  has_data: boolean;
+  totals: {
+    clicks: number;
+    impressions: number;
+    ctr: number;
+    position: number;
+  };
+  series: SearchMetricPoint[];
+}
+
 export interface HealthResponse {
   status: string;
   [key: string]: string;

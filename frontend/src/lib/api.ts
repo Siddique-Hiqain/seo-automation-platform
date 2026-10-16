@@ -1,8 +1,11 @@
 import type {
   ArticleDetail,
   ArticleListResponse,
+  ArticleSearchMetrics,
   ArticleUpdateRequest,
   ArticleWriterResponse,
+  GscConnectResponse,
+  GscIntegration,
   HealthResponse,
   KeywordResearchResponse,
   TopicResearchResponse,
@@ -140,4 +143,15 @@ export const api = {
     post<ArticleDetail>(`/api/articles/${articleId}/schedule`, { scheduled_at: scheduledAt }),
   unscheduleArticle: (articleId: number) =>
     request<ArticleDetail>(`/api/articles/${articleId}/schedule`, { method: "DELETE" }),
+
+  getGscIntegration: (websiteId: number) =>
+    request<GscIntegration>(`/api/integrations/google-search-console/websites/${websiteId}`),
+  connectGsc: (websiteId: number) =>
+    post<GscConnectResponse>(`/api/integrations/google-search-console/websites/${websiteId}/connect`),
+  selectGscProperty: (websiteId: number, property: string) =>
+    post<GscIntegration>(`/api/integrations/google-search-console/websites/${websiteId}/property`, { property }),
+  disconnectGsc: (websiteId: number) =>
+    request<void>(`/api/integrations/google-search-console/websites/${websiteId}`, { method: "DELETE" }),
+  getArticleMetrics: (articleId: number) =>
+    request<ArticleSearchMetrics>(`/api/integrations/google-search-console/articles/${articleId}/metrics`),
 };

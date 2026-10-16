@@ -17,6 +17,17 @@ class Settings(BaseSettings):
     wordpress_request_timeout_seconds: int = 30
     scheduler_enabled: bool = True
     scheduler_poll_seconds: int = 30
+    # Absolute external URL of this dashboard, e.g. https://app.example.com. Used
+    # to build the OAuth redirect URI and to send users back into the SPA. When
+    # empty it is derived from the incoming request.
+    app_base_url: str = ""
+    google_client_id: str = ""
+    google_client_secret: str = ""
+    # Must exactly match an Authorized redirect URI in Google Cloud. When empty it
+    # is built from app_base_url (or the request) + the callback path.
+    google_redirect_uri: str = ""
+    # Pull this many days of Search Console history on each daily sync.
+    google_metrics_lookback_days: int = 30
 
     model_config = SettingsConfigDict(
         env_file=".env",
