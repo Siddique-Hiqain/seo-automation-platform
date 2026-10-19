@@ -31,6 +31,7 @@ class ArticleDetailResponse(BaseModel):
     status: str
     wp_post_id: int | None = None
     wp_link: str | None = None
+    featured_image_url: str | None = None
     scheduled_at: str | None = None
     created_at: str | None = None
 

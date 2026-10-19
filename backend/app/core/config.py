@@ -28,6 +28,8 @@ class Settings(BaseSettings):
     google_redirect_uri: str = ""
     # Pull this many days of Search Console history on each daily sync.
     google_metrics_lookback_days: int = 30
+    # Stock imagery for article featured and in-article images.
+    pixabay_api_key: str = ""
 
     model_config = SettingsConfigDict(
         env_file=".env",

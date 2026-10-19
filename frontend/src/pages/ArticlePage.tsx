@@ -17,7 +17,9 @@ import {
   Globe,
   GripVertical,
   HelpCircle,
+  ImageIcon,
   Plus,
+  RefreshCw,
   Save,
   SquarePen,
   Send,
@@ -34,6 +36,8 @@ import {
   useArticle,
   useArticleMetrics,
   usePublishArticle,
+  useRefreshFeaturedImage,
+  useRemoveFeaturedImage,
   useScheduleArticle,
   useTopics,
   useUnscheduleArticle,
@@ -362,6 +366,8 @@ function Editor({ article }: { article: ArticleDetail }) {
 
         {/* Sidebar */}
         <aside className="space-y-6 xl:sticky xl:top-24 xl:self-start">
+          <FeaturedImage article={article} />
+
           <Card className="p-5">
             <h2 className="text-sm font-semibold text-ink">Search appearance</h2>
             <div className="mt-4 space-y-4">
@@ -733,6 +739,55 @@ function SeoScore({
           </li>
         ))}
       </ul>
+    </Card>
+  );
+}
+
+function FeaturedImage({ article }: { article: ArticleDetail }) {
+  const refresh = useRefreshFeaturedImage(article.id);
+  const remove = useRemoveFeaturedImage(article.id);
+  const busy = refresh.isPending || remove.isPending;
+  const url = article.featured_image_url;
+
+  return (
+    <Card className="p-5">
+      <div className="flex items-center gap-2">
+        <ImageIcon className="size-4 text-brand-600 dark:text-brand-400" />
+        <h2 className="text-sm font-semibold text-ink">Featured image</h2>
+      </div>
+      {url ? (
+        <>
+          <div className="mt-3 overflow-hidden rounded-xl border border-line">
+            <img src={url} alt="" className="aspect-video w-full object-cover" loading="lazy" />
+          </div>
+          <div className="mt-3 flex gap-2">
+            <Button size="sm" variant="secondary" icon={RefreshCw} loading={refresh.isPending} disabled={busy} onClick={() => refresh.mutate()}>
+              Replace
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              icon={Trash2}
+              loading={remove.isPending}
+              disabled={busy}
+              onClick={() => remove.mutate()}
+              className="text-rose-600 hover:bg-rose-500/10 hover:text-rose-700 dark:text-rose-400"
+            >
+              Remove
+            </Button>
+          </div>
+          <p className="mt-2 text-xs text-ink-3">Used as the WordPress featured image when you publish.</p>
+        </>
+      ) : (
+        <>
+          <p className="mt-3 text-xs leading-relaxed text-ink-3">
+            No featured image yet. Pick one from Pixabay based on this article's topic.
+          </p>
+          <Button size="sm" variant="secondary" icon={ImageIcon} loading={refresh.isPending} disabled={busy} onClick={() => refresh.mutate()} className="mt-3">
+            Find image
+          </Button>
+        </>
+      )}
     </Card>
   );
 }

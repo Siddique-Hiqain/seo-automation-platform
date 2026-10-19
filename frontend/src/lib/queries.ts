@@ -163,6 +163,32 @@ export function useArticleMetrics(articleId: number) {
   });
 }
 
+/* ----------------------- Featured image (Pixabay) ----------------------- */
+
+export function useRefreshFeaturedImage(articleId: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.refreshFeaturedImage(articleId),
+    onSuccess: (article) => {
+      qc.setQueryData(keys.article(articleId), article);
+      toast.success("Featured image updated.");
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+}
+
+export function useRemoveFeaturedImage(articleId: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.removeFeaturedImage(articleId),
+    onSuccess: (article) => {
+      qc.setQueryData(keys.article(articleId), article);
+      toast.success("Featured image removed.");
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+}
+
 /* ---------------------------- Mutations ---------------------------- */
 
 export function useCreateWebsite() {

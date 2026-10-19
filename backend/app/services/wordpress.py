@@ -203,6 +203,145 @@ def build_wordpress_payload(
     return payload
 
 
+_ALLOWED_IMAGE_EXTENSIONS = {
+    "image/jpeg": "jpg",
+    "image/png": "png",
+    "image/webp": "webp",
+    "image/gif": "gif",
+}
+
+
+# Hosts we will fetch images from server-side. Narrow allowlists prevent SSRF
+# via a user- or model-supplied URL.
+_FEATURED_IMAGE_HOSTS = ("pixabay.com",)
+_CONTENT_IMAGE_HOSTS = ("pixabay.com", "quickchart.io")
+_IMG_SRC = re.compile(r'(<img\b[^>]*?\bsrc=")([^"]+)(")', re.IGNORECASE)
+
+
+def _host_allowed(url: str, suffixes: tuple[str, ...]) -> bool:
+    parts = urlsplit(url)
+    host = (parts.hostname or "").lower()
+    return parts.scheme == "https" and any(host == s or host.endswith("." + s) for s in suffixes)
+
+
+def _is_allowed_image_url(url: str) -> bool:
+    """Featured-image allowlist (Pixabay only)."""
+    return _host_allowed(url, _FEATURED_IMAGE_HOSTS)
+
+
+def _download_image(url: str) -> tuple[bytes, str, str] | None:
+    headers = {"User-Agent": "SEO-Automation-Platform/0.1"}
+    try:
+        image = httpx.get(
+            url,
+            timeout=settings.wordpress_request_timeout_seconds,
+            follow_redirects=True,
+            trust_env=False,
+            headers=headers,
+        )
+    except httpx.RequestError:
+        return None
+    if image.status_code != 200 or not image.content:
+        return None
+    content_type = image.headers.get("Content-Type", "image/jpeg").split(";")[0].strip().lower()
+    extension = _ALLOWED_IMAGE_EXTENSIONS.get(content_type)
+    if extension is None:
+        return None
+    return image.content, content_type, extension
+
+
+def _upload_bytes_to_media(
+    client: httpx.Client,
+    rest_root: str,
+    auth: httpx.BasicAuth,
+    data: bytes,
+    content_type: str,
+    extension: str,
+    alt_text: str,
+) -> dict | None:
+    filename = f"seoa-{abs(hash(data)) % (10**10)}.{extension}"
+    try:
+        created = client.post(
+            urljoin(rest_root, "wp/v2/media"),
+            auth=auth,
+            content=data,
+            headers={
+                "Content-Type": content_type,
+                "Content-Disposition": f'attachment; filename="{filename}"',
+                "User-Agent": "SEO-Automation-Platform/0.1",
+            },
+        )
+    except httpx.RequestError:
+        return None
+    if created.status_code < 200 or created.status_code >= 300:
+        return None
+    try:
+        body = created.json()
+        media_id = int(body["id"])
+    except (ValueError, KeyError, TypeError):
+        return None
+    if alt_text:
+        try:
+            client.post(
+                urljoin(rest_root, f"wp/v2/media/{media_id}"),
+                auth=auth,
+                json={"alt_text": alt_text, "title": alt_text},
+            )
+        except httpx.RequestError:
+            pass
+    return {"id": media_id, "source_url": body.get("source_url")}
+
+
+def upload_featured_media(
+    client: httpx.Client,
+    rest_root: str,
+    auth: httpx.BasicAuth,
+    image_url: str,
+    alt_text: str,
+) -> int | None:
+    """Copy a Pixabay image into the WordPress media library; return its id."""
+    if not _host_allowed(image_url, _FEATURED_IMAGE_HOSTS):
+        return None
+    downloaded = _download_image(image_url)
+    if downloaded is None:
+        return None
+    result = _upload_bytes_to_media(client, rest_root, auth, *downloaded, alt_text)
+    return result["id"] if result else None
+
+
+def host_content_images(
+    client: httpx.Client,
+    rest_root: str,
+    auth: httpx.BasicAuth,
+    content: str,
+) -> tuple[str, bool]:
+    """Copy in-article images (charts, stock, generated) into WP media, rewriting
+    each ``src`` to its WordPress URL. Returns (content, changed). Best-effort:
+    an image that can't be hosted keeps its original URL."""
+    cache: dict[str, str | None] = {}
+    changed = False
+
+    def replace(match: re.Match) -> str:
+        nonlocal changed
+        src = match.group(2)
+        if not _host_allowed(src, _CONTENT_IMAGE_HOSTS):
+            return match.group(0)
+        if src not in cache:
+            cache[src] = None
+            downloaded = _download_image(src)
+            if downloaded is not None:
+                result = _upload_bytes_to_media(client, rest_root, auth, *downloaded, "")
+                if result and result.get("source_url"):
+                    cache[src] = result["source_url"]
+        hosted = cache.get(src)
+        if not hosted:
+            return match.group(0)
+        changed = True
+        return match.group(1) + hosted + match.group(3)
+
+    return _IMG_SRC.sub(replace, content), changed
+
+
 @dataclass(frozen=True)
 class PublishTarget:
     article_id: int
@@ -211,6 +350,10 @@ class PublishTarget:
     username: str
     application_password: str
     payload: dict
+    featured_image_url: str | None = None
+    alt_text: str = ""
+    article_body_html: str = ""
+    faq_html: str = ""
 
 
 def prepare_publish_target(db: Session, article_id: int, target_status: str) -> PublishTarget:
@@ -237,6 +380,10 @@ def prepare_publish_target(db: Session, article_id: int, target_status: str) -> 
         username=integration.username,
         application_password=password,
         payload=payload,
+        featured_image_url=article.featured_image_url,
+        alt_text=(article.meta_title or article.title or ""),
+        article_body_html=render_markdown_or_html(article.content),
+        faq_html=render_faq(article.faq),
     )
     # End the read transaction before making a potentially slow network request.
     db.commit()
@@ -256,9 +403,27 @@ def publish_article_to_wordpress(db: Session, article_id: int, target_status: st
             follow_redirects=False,
             trust_env=False,
         ) as client:
+            auth = httpx.BasicAuth(target.username, target.application_password)
+            # Copy in-article images (charts, stock photos, generated art) into the
+            # WordPress media library so the live post never hotlinks a generator.
+            hosted_body, body_changed = host_content_images(
+                client, rest_root, auth, target.article_body_html
+            )
+            if body_changed:
+                target.payload["content"] = (
+                    f"{hosted_body}\n{target.faq_html}" if target.faq_html else hosted_body
+                )
+            # Set a featured image only when first creating the post, so repeated
+            # updates don't pile up duplicate media in the WordPress library.
+            if target.featured_image_url and target.existing_post_id is None:
+                media_id = upload_featured_media(
+                    client, rest_root, auth, target.featured_image_url, target.alt_text
+                )
+                if media_id:
+                    target.payload["featured_media"] = media_id
             response = client.post(
                 endpoint,
-                auth=httpx.BasicAuth(target.username, target.application_password),
+                auth=auth,
                 json=target.payload,
                 headers={"User-Agent": "SEO-Automation-Platform/0.1"},
             )
@@ -289,6 +454,9 @@ def publish_article_to_wordpress(db: Session, article_id: int, target_status: st
     article.wp_post_id = post_id
     article.wp_link = link
     article.status = status
+    # Persist WordPress-hosted image URLs so later updates don't re-upload them.
+    if body_changed:
+        article.content = hosted_body
     db.commit()
 
     return {

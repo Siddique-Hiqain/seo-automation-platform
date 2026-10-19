@@ -98,6 +98,12 @@ class Article(Base):
     )
 
 
+    featured_image_url: Mapped[str | None] = mapped_column(
+        String(1024),
+        nullable=True,
+    )
+
+
     scheduled_at: Mapped[datetime | None] = mapped_column(
         DateTime,
         nullable=True,

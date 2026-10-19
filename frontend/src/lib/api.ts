@@ -154,4 +154,8 @@ export const api = {
     request<void>(`/api/integrations/google-search-console/websites/${websiteId}`, { method: "DELETE" }),
   getArticleMetrics: (articleId: number) =>
     request<ArticleSearchMetrics>(`/api/integrations/google-search-console/articles/${articleId}/metrics`),
+  refreshFeaturedImage: (articleId: number) =>
+    post<ArticleDetail>(`/api/articles/${articleId}/featured-image`),
+  removeFeaturedImage: (articleId: number) =>
+    request<ArticleDetail>(`/api/articles/${articleId}/featured-image`, { method: "DELETE" }),
 };

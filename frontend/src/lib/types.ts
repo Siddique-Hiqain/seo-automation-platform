@@ -110,6 +110,7 @@ export interface ArticleDetail {
   status: string;
   wp_post_id: number | null;
   wp_link: string | null;
+  featured_image_url: string | null;
   scheduled_at: string | null;
   created_at: string | null;
 }

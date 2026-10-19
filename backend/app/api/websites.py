@@ -75,6 +75,7 @@ from app.schemas.topic_score import (
 )
 from app.models.article import Article
 from app.services.scheduler import isoformat_utc
+from app.services import pixabay
 
 
 
@@ -800,9 +801,19 @@ def write_article(
         ) from exc
 
 
+    article_payload = result["article"]
+    article_id = article_payload.get("id")
+    if article_id and pixabay.is_configured():
+        try:
+            image_url = pixabay.attach_featured_image(db, article_id)
+            if image_url:
+                article_payload["featured_image_url"] = image_url
+        except Exception:  # image is a nice-to-have; never fail the write
+            logger.exception("Featured image selection failed for article %s", article_id)
+
     return {
         "topic_id": topic_id,
-        "article": result["article"],
+        "article": article_payload,
     }
 
 

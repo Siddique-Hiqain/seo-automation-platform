@@ -14,6 +14,7 @@ from app.services.credential_cipher import (
     CredentialConfigurationError,
     CredentialDecryptionError,
 )
+from app.services import pixabay
 from app.services.scheduler import (
     STATUS_FAILED,
     STATUS_SCHEDULED,
@@ -47,6 +48,7 @@ def article_detail(article: Article) -> ArticleDetailResponse:
         status=article.status,
         wp_post_id=article.wp_post_id,
         wp_link=article.wp_link,
+        featured_image_url=article.featured_image_url,
         scheduled_at=isoformat_utc(article.scheduled_at),
         created_at=str(article.created_at),
     )
@@ -197,6 +199,43 @@ def unschedule_article(
     if article.status in {STATUS_SCHEDULED, STATUS_FAILED}:
         article.status = "draft"
     article.scheduled_at = None
+    db.commit()
+    db.refresh(article)
+    return article_detail(article)
+
+
+@router.post(
+    "/{article_id}/featured-image",
+    response_model=ArticleDetailResponse,
+)
+def refresh_featured_image(article_id: int, db: Session = Depends(get_db)):
+    article = db.get(Article, article_id)
+    if article is None:
+        raise HTTPException(status_code=404, detail="Article not found")
+    if not pixabay.is_configured():
+        raise HTTPException(
+            status_code=503,
+            detail="Image search is not configured. Set PIXABAY_API_KEY.",
+        )
+    url = pixabay.attach_featured_image(db, article_id)
+    if not url:
+        raise HTTPException(
+            status_code=404,
+            detail="No matching image was found. Try editing the title or keyword.",
+        )
+    db.refresh(article)
+    return article_detail(article)
+
+
+@router.delete(
+    "/{article_id}/featured-image",
+    response_model=ArticleDetailResponse,
+)
+def remove_featured_image(article_id: int, db: Session = Depends(get_db)):
+    article = db.get(Article, article_id)
+    if article is None:
+        raise HTTPException(status_code=404, detail="Article not found")
+    article.featured_image_url = None
     db.commit()
     db.refresh(article)
     return article_detail(article)

@@ -12,6 +12,7 @@ from sqlalchemy import select
 from app.models.topic import Topic
 from app.models.keyword_metric import KeywordMetric
 from app.models.article import Article
+from app.services import article_visuals
 from app.services.semantic_search import semantic_search
 
 
@@ -131,6 +132,21 @@ Requirements:
     - FAQs
 
 
+Visuals (optional, only when they genuinely help the reader):
+
+- You may add up to 5 visual blocks where they aid understanding. Do NOT force
+  them — many good articles need none. Each is ONE of these types:
+    - "table": an HTML comparison/spec/pricing table you write yourself in the
+      "html" field (use <table><thead><tbody> ... </table>).
+    - "chart": numeric data worth charting. Provide "chart" with "type"
+      (bar|line|pie|doughnut), "title", "labels" (array), and "datasets"
+      (array of {{"label","data"}}). Only use real, article-relevant numbers.
+    - "image": a relevant stock photo. Provide a short "prompt" (a plain search
+      phrase describing the subject) and "alt" text.
+- For every visual block, put a placeholder [[visual:ID]] on its own line in the
+  content exactly where it belongs, where ID matches the block's "id".
+
+
 Return ONLY JSON.
 
 Format:
@@ -140,7 +156,8 @@ Format:
 "meta_title":"",
 "meta_description":"",
 "content":"",
-"faq":[]
+"faq":[],
+"visuals":[]
 }}
 
 """
@@ -152,6 +169,22 @@ Format:
 
     article = json.loads(
         answer
+    )
+
+    return {
+        "article": article
+    }
+
+def render_visuals(
+    state,
+    runtime,
+):
+
+    article = state["article"]
+
+    article["content"] = article_visuals.render_visuals(
+        article.get("content", ""),
+        article.get("visuals"),
     )
 
     return {
@@ -219,6 +252,11 @@ builder.add_node(
 )
 
 builder.add_node(
+    "render_visuals",
+    render_visuals,
+)
+
+builder.add_node(
     "save_article",
     save_article,
 )
@@ -245,6 +283,11 @@ builder.add_edge(
 
 builder.add_edge(
     "generate_article",
+    "render_visuals",
+)
+
+builder.add_edge(
+    "render_visuals",
     "save_article",
 )
 
