@@ -59,14 +59,24 @@ class OpenRouterProvider(LLMProvider):
 
         data = response.json()
 
+        # OpenRouter can return HTTP 200 with an error object in the
+        # body (bad model slug, rate limit on the routed provider,
+        # etc.), which raise_for_status() does not catch.
+        if isinstance(data, dict) and data.get("error"):
+            error = data["error"]
+            message = (
+                error.get("message")
+                if isinstance(error, dict)
+                else error
+            )
+            raise RuntimeError(
+                f"OpenRouter returned an error: {message}"
+            )
+
         try:
-            content = data[
-                "choices"
-            ][0][
-                "message"
-            ][
-                "content"
-            ]
+            choice = data["choices"][0]
+            message = choice["message"]
+            content = message.get("content")
 
         except (
             KeyError,
@@ -74,12 +84,32 @@ class OpenRouterProvider(LLMProvider):
             TypeError,
         ) as exc:
             raise RuntimeError(
-                "OpenRouter returned an unexpected response."
+                f"OpenRouter returned an unexpected response: {data}"
             ) from exc
 
         if not content:
+            finish_reason = choice.get("finish_reason")
+            model = data.get("model", settings.llm_model)
+
+            # Reasoning-style models sometimes place their output in a
+            # 'reasoning' field and leave 'content' empty.
+            if message.get("reasoning"):
+                raise RuntimeError(
+                    f"OpenRouter model '{model}' returned reasoning but "
+                    "no content; set include_reasoning or choose a "
+                    "non-reasoning model."
+                )
+
+            if finish_reason == "length":
+                raise RuntimeError(
+                    f"OpenRouter model '{model}' hit the token limit "
+                    "before producing output (finish_reason=length); "
+                    "raise max_completion_tokens or pick another model."
+                )
+
             raise RuntimeError(
-                "OpenRouter returned an empty response."
+                f"OpenRouter model '{model}' returned an empty "
+                f"response (finish_reason={finish_reason})."
             )
 
         return content.strip()

@@ -10,7 +10,7 @@ class Settings(BaseSettings):
     embedding_model: str = "BAAI/bge-small-en-v1.5"
     qdrant_collection: str = "website_chunks"
     openrouter_api_key: str
-    llm_model: str = "openrouter/free"
+    llm_model: str = "dots-studio/dots-3-note-preview:free"
     DATAFORSEO_LOGIN: str
     DATAFORSEO_PASSWORD: str
     wordpress_credentials_key: str = ""
