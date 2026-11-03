@@ -21,6 +21,7 @@ class ArticleWriterState(TypedDict):
     topic: dict
     keywords: list[dict]
     context: list[str]
+    link_targets: list[dict]
     article: dict
 
 @dataclass
@@ -94,8 +95,30 @@ def retrieve_context(
         for item in results
     ]
 
+    # Build a deduplicated list of real pages the writer
+    # may link to. semantic_search already returns the page
+    # url + title per hit; keep one entry per URL so the same
+    # page isn't offered as a link target multiple times.
+    link_targets = []
+    seen_urls = set()
+
+    for item in results:
+        url = item.get("url")
+        if not url or url in seen_urls:
+            continue
+
+        seen_urls.add(url)
+
+        link_targets.append(
+            {
+                "url": url,
+                "title": item.get("title") or url,
+            }
+        )
+
     return {
-        "context": context
+        "context": context,
+        "link_targets": link_targets,
     }
 
 def generate_article(
@@ -118,12 +141,21 @@ Website context:
 {state["context"]}
 
 
+Internal link targets (real existing pages on this site):
+{state["link_targets"]}
+
+
 Requirements:
 
 - Write a complete long-form article.
 - Match the website's services and audience.
 - Use the provided keywords naturally.
 - Do not mention AI.
+- Add internal links ONLY to the URLs listed in "Internal link targets" above.
+  Link from natural, descriptive anchor text using Markdown: [anchor](url).
+  Only link where it genuinely helps the reader, never force a link, never
+  invent a URL, and do not link the same URL more than once. If none of the
+  targets fit this article, add no internal links.
 - Include:
     - title
     - meta title

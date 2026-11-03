@@ -8,6 +8,7 @@ import {
   Blocks,
   CalendarClock,
   CheckCircle2,
+  ClipboardCheck,
   Compass,
   Download,
   ExternalLink,
@@ -22,7 +23,7 @@ import {
   Wrench,
   type LucideIcon,
 } from "lucide-react";
-import { Badge, Button, Dialog, buttonClass, EmptyState, ErrorState, Skeleton, Spinner, StatusBadge } from "../../../components/ui";
+import { Badge, Button, Card, Dialog, Tabs, buttonClass, EmptyState, ErrorState, Skeleton, Spinner, StatusBadge } from "../../../components/ui";
 import { articleStatusLabel, articleStatusTone } from "../../../components/website/ArticlesTab";
 import { api } from "../../../lib/api";
 import { forgetCompany } from "../../../lib/company";
@@ -636,5 +637,48 @@ export function ScheduleSettings() {
         </ul>
       )}
     </SettingsPanel>
+  );
+}
+
+type ReportTab = "audit" | "technical";
+
+export function ReportsSettings() {
+  const [tab, setTab] = useState<ReportTab>("audit");
+
+  return (
+    <Card className="p-5 sm:p-8">
+      <div className="flex flex-wrap items-center gap-2">
+        <h2 className="text-lg font-semibold tracking-tight text-ink">Reports</h2>
+        <SoonBadge />
+      </div>
+      <p className="mt-1 text-sm text-ink-2">Agency-branded reports for this website.</p>
+
+      <div className="mt-6">
+        <Tabs<ReportTab>
+          items={[
+            { value: "audit", label: "Audit report", icon: ClipboardCheck },
+            { value: "technical", label: "Technical report", icon: Wrench },
+          ]}
+          value={tab}
+          onChange={setTab}
+        />
+
+        <div className="mt-7">
+          {tab === "audit" ? (
+            <EmptyState
+              icon={ClipboardCheck}
+              title="Audit report"
+              description="A branded SEO health report for this site — issues found while crawling, ranked by severity, with how to fix each one. Coming soon."
+            />
+          ) : (
+            <EmptyState
+              icon={Wrench}
+              title="Technical report"
+              description="A branded technical SEO report — crawlability, status codes, metadata, speed and structured-data checks across the site. Coming soon."
+            />
+          )}
+        </div>
+      </div>
+    </Card>
   );
 }

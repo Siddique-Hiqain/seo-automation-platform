@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { NavLink, Outlet } from "react-router-dom";
-import { Blocks, Building2, CalendarClock, ImageIcon, Sparkles, type LucideIcon } from "lucide-react";
+import { Blocks, Building2, CalendarClock, FileText, ImageIcon, Sparkles, type LucideIcon } from "lucide-react";
 import { Badge, Card } from "../../../components/ui";
 import { cn } from "../../../lib/utils";
 import { PageHeader, useCompany } from "../CompanyLayout";
@@ -11,6 +11,7 @@ const SECTIONS: { to: string; label: string; icon: LucideIcon; soon?: boolean }[
   { to: "brand", label: "Brand", icon: Sparkles },
   { to: "integrations", label: "Integrations", icon: Blocks },
   { to: "schedule", label: "Schedule", icon: CalendarClock },
+  { to: "reports", label: "Reports", icon: FileText },
 ];
 
 export function SettingsLayout() {

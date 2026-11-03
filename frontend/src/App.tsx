@@ -10,6 +10,7 @@ import {
   BrandSettings,
   DetailsSettings,
   IntegrationsSettings,
+  ReportsSettings,
   ScheduleSettings,
 } from "./pages/company/settings/sections";
 import { NotFoundPage } from "./pages/NotFoundPage";
@@ -45,6 +46,7 @@ const router = createBrowserRouter([
               { path: "brand", element: <BrandSettings /> },
               { path: "integrations", element: <IntegrationsSettings /> },
               { path: "schedule", element: <ScheduleSettings /> },
+              { path: "reports", element: <ReportsSettings /> },
             ],
           },
         ],
