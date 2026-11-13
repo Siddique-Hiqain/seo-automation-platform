@@ -15,6 +15,7 @@ from app.core.config import settings
 from app.models.article import Article
 from app.models.wordpress_integration import WordPressIntegration
 from app.services.credential_cipher import get_credential_cipher
+from app.services.keyword_library import focus_keyword_for_topic
 
 
 class WordPressConfigurationError(RuntimeError):
@@ -180,8 +181,8 @@ def build_wordpress_payload(
         }
         seo_title = article.meta_title or article.title
         seo_description = article.meta_description or ""
-        keyword_ideas = getattr(getattr(article, "topic", None), "keyword_ideas", None) or []
-        focus_keyword = keyword_ideas[0] if keyword_ideas else ""
+        # The primary keyword the SEO team chose, else the first AI idea.
+        focus_keyword = focus_keyword_for_topic(getattr(article, "topic", None))
         if integration.seo_plugin == "yoast":
             payload["yoast_meta"] = {
                 "yoast_wpseo_title": seo_title,

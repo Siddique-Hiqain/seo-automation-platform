@@ -39,6 +39,7 @@ import {
   useRefreshFeaturedImage,
   useRemoveFeaturedImage,
   useScheduleArticle,
+  useTopicKeywords,
   useTopics,
   useUnscheduleArticle,
   useUpdateArticle,
@@ -103,9 +104,37 @@ function Editor({ article }: { article: ArticleDetail }) {
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const previewRef = useRef<HTMLDivElement>(null);
 
+  // The focus keyword is the primary keyword the SEO team chose for this topic.
+  // Without one it falls back to the first AI idea, as before.
+  const assigned = useTopicKeywords(article.topic_id);
+  const primaryKeyword = assigned.data?.primary?.keyword ?? "";
+  const focusOptions = useMemo(() => {
+    const seen = new Set<string>();
+    return [primaryKeyword, ...(assigned.data?.secondary ?? []).map((k) => k.keyword), ...(topic?.keyword_ideas ?? [])].filter(
+      (k) => {
+        const key = k.trim().toLowerCase();
+        if (!key || seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      },
+    );
+  }, [primaryKeyword, assigned.data?.secondary, topic?.keyword_ideas]);
+
+  // Keywords marked in the preview: the assigned primary (green) and secondary (yellow) ones.
+  const highlights = useMemo(
+    () => ({
+      primary: primaryKeyword ? [primaryKeyword] : [],
+      secondary: (assigned.data?.secondary ?? []).map((k) => k.keyword),
+    }),
+    [primaryKeyword, assigned.data?.secondary],
+  );
+  const hasHighlights = highlights.primary.length + highlights.secondary.length > 0;
+
   useEffect(() => {
-    if (!keyword && topic?.keyword_ideas?.[0]) setKeyword(topic.keyword_ideas[0]);
-  }, [topic, keyword]);
+    if (keyword || assigned.isLoading) return; // wait so the primary isn't skipped
+    const first = primaryKeyword || topic?.keyword_ideas?.[0];
+    if (first) setKeyword(first);
+  }, [topic, keyword, assigned.isLoading, primaryKeyword]);
 
   const dirty = JSON.stringify(draft) !== JSON.stringify(saved);
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setDraft((d) => ({ ...d, [k]: v }));
@@ -171,7 +200,10 @@ function Editor({ article }: { article: ArticleDetail }) {
       toast.info("Switched to preview. Click “Copy HTML” again.");
       return;
     }
-    copy(previewRef.current.innerHTML, "HTML");
+    // The preview marks keywords with <mark data-kw>. Take those out so they never reach the copied HTML.
+    const clean = previewRef.current.cloneNode(true) as HTMLElement;
+    clean.querySelectorAll("mark[data-kw]").forEach((m) => m.replaceWith(...Array.from(m.childNodes)));
+    copy(clean.innerHTML, "HTML");
   };
 
   const download = () => {
@@ -344,12 +376,28 @@ function Editor({ article }: { article: ArticleDetail }) {
               </div>
             ) : (
               <article className="px-5 py-6 sm:px-10 sm:py-10">
+                {hasHighlights && (
+                  <div className="mb-6 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-ink-3">
+                    <span>Keywords in this article:</span>
+                    {highlights.primary.length > 0 && (
+                      <span className="inline-flex items-center gap-1.5">
+                        <span className="size-2.5 rounded-sm bg-emerald-300/80 dark:bg-emerald-400/50" /> Primary
+                      </span>
+                    )}
+                    {highlights.secondary.length > 0 && (
+                      <span className="inline-flex items-center gap-1.5">
+                        <span className="size-2.5 rounded-sm bg-yellow-300/90 dark:bg-yellow-400/50" /> Secondary
+                      </span>
+                    )}
+                  </div>
+                )}
                 {!startsWithH1(draft.content) && (
                   <h1 className="mb-6 text-2xl leading-tight font-bold tracking-tight text-ink sm:text-3xl">{draft.title}</h1>
                 )}
                 {draft.content.trim() ? (
                   <Markdown
                     ref={previewRef}
+                    highlights={highlights}
                     className="prose-base prose-h1:text-3xl prose-h1:leading-tight sm:prose-lg sm:prose-h1:text-4xl"
                   >
                     {draft.content}
@@ -407,7 +455,7 @@ function Editor({ article }: { article: ArticleDetail }) {
             </div>
           </Card>
 
-          <SeoScore checks={analysis.checks} score={analysis.score} keyword={keyword} keywords={topic?.keyword_ideas ?? []} onKeyword={setKeyword} />
+          <SeoScore checks={analysis.checks} score={analysis.score} keyword={keyword} keywords={focusOptions} primary={primaryKeyword} onKeyword={setKeyword} />
 
           <SearchPerformance articleId={article.id} />
         </aside>
@@ -683,12 +731,15 @@ function SeoScore({
   score,
   keyword,
   keywords,
+  primary,
   onKeyword,
 }: {
   checks: Check[];
   score: number;
   keyword: string;
   keywords: string[];
+  /** The primary keyword assigned to this article's topic, if any. */
+  primary: string;
   onKeyword: (k: string) => void;
 }) {
   const label = score >= 80 ? "Great" : score >= 60 ? "Good" : score >= 40 ? "Needs work" : "Poor";
@@ -714,6 +765,7 @@ function SeoScore({
             {keywords.map((k) => (
               <option key={k} value={k}>
                 {k}
+                {primary && k === primary ? " (primary)" : ""}
               </option>
             ))}
           </select>

@@ -6,9 +6,12 @@ turn each spec into HTML the article can carry on its own:
 
 - ``table``  -> the agent's own HTML table (native, no external call)
 - ``chart``  -> a QuickChart image URL built from the agent's data
-- ``image``  -> a Pixabay stock photo URL
 
-Charts and images are referenced by URL here (so the editor preview renders them
+Stock photos are deliberately not rendered inside the article. The featured image
+is chosen separately by services/pixabay.py. A block of any other type, such as
+"image", is dropped.
+
+Charts are referenced by URL here (so the editor preview renders them
 immediately); on publish, services/wordpress.py copies each into the WordPress
 media library. Rendering is best-effort: a bad or unknown block is dropped, never
 raised, so it can't break article generation.
@@ -21,8 +24,6 @@ import json
 import logging
 import re
 from urllib.parse import urlencode
-
-from app.services import pixabay
 
 logger = logging.getLogger(__name__)
 
@@ -93,22 +94,9 @@ def _render_chart(block: dict) -> str:
     return _image_figure(quickchart_url(chart), str(chart.get("title") or "Chart"))
 
 
-def _render_image(block: dict) -> str:
-    prompt = str(block.get("prompt") or "").strip()
-    if not prompt:
-        return ""
-    alt = str(block.get("alt") or prompt)
-    try:
-        src = pixabay.search_image(prompt)
-    except pixabay.PixabayError:
-        src = None
-    return _image_figure(src, alt) if src else ""
-
-
 _RENDERERS = {
     "table": _render_table,
     "chart": _render_chart,
-    "image": _render_image,
 }
 
 

@@ -1,7 +1,9 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowRight, CalendarClock, FileText, Lightbulb, PenLine, Search } from "lucide-react";
-import { Badge, Button, Card, EmptyState, ErrorState, Skeleton } from "../ui";
+import { ArrowRight, CalendarClock, FileText, Lightbulb, PenLine, Search, Settings2 } from "lucide-react";
+import { Badge, Button, Card, Dialog, EmptyState, ErrorState, Skeleton } from "../ui";
+import { TopicKeywordsField } from "./TopicKeywordsField";
+import { WordCountField, parseWordCount } from "./WordCountField";
 import { useArticles, useIsWriting, useWriteArticle } from "../../lib/queries";
 import type { ArticleItem } from "../../lib/types";
 import { cn, formatDate, timeAgo } from "../../lib/utils";
@@ -157,17 +159,59 @@ function WrittenRow({ websiteId, article }: { websiteId: number; article: Articl
 function UnwrittenRow({ websiteId, item }: { websiteId: number; item: ArticleItem }) {
   const write = useWriteArticle(websiteId, item.topic_id);
   const writing = useIsWriting(item.topic_id);
+  const [configOpen, setConfigOpen] = useState(false);
+  const [wordCount, setWordCount] = useState("");
+  const { value: wordCountValue, error: wordCountError } = parseWordCount(wordCount);
+
   return (
     <div className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:px-5">
       <div className="flex min-w-0 flex-1 items-center gap-4">
         <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-surface-2 text-ink-3">
           <Lightbulb className="size-4" />
         </span>
-        <h3 className="min-w-0 text-sm font-medium text-ink">{item.title}</h3>
+        <div className="min-w-0">
+          <h3 className="text-sm font-medium text-ink">{item.title}</h3>
+          {wordCountValue && <p className="mt-0.5 text-xs text-ink-3">Target: {wordCountValue} words</p>}
+        </div>
       </div>
-      <Button size="sm" variant={writing ? "subtle" : "secondary"} icon={PenLine} loading={writing} onClick={() => write.mutate()} className="self-end sm:self-auto">
-        {writing ? "Writing…" : "Write article"}
-      </Button>
+      <div className="flex gap-2 self-end sm:self-auto">
+        <Button size="sm" variant="secondary" icon={Settings2} disabled={writing} onClick={() => setConfigOpen(true)}>
+          Configuration
+        </Button>
+        <Button
+          size="sm"
+          variant={writing ? "subtle" : "secondary"}
+          icon={PenLine}
+          loading={writing}
+          disabled={!!wordCountError}
+          onClick={() => write.mutate(wordCountValue)}
+        >
+          {writing ? "Writing…" : "Write article"}
+        </Button>
+      </div>
+
+      <Dialog
+        open={configOpen}
+        onClose={() => setConfigOpen(false)}
+        title="Article configuration"
+        description={item.title}
+        size="lg"
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setWordCount("")}>
+              Reset
+            </Button>
+            <Button disabled={!!wordCountError} onClick={() => setConfigOpen(false)}>
+              Save
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-5">
+          <WordCountField value={wordCount} onChange={setWordCount} error={wordCountError} />
+          <TopicKeywordsField websiteId={websiteId} topicId={item.topic_id} />
+        </div>
+      </Dialog>
     </div>
   );
 }

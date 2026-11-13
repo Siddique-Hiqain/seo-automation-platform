@@ -11,6 +11,7 @@ from app.providers.llm.base import LLMProvider
 from sqlalchemy import select
 from app.models.topic import Topic
 from app.models.keyword_metric import KeywordMetric
+from app.models.keyword import ROLE_PRIMARY, TopicKeyword
 from app.models.article import Article
 from app.services import article_visuals
 from app.services.semantic_search import semantic_search
@@ -22,6 +23,7 @@ class ArticleWriterState(TypedDict):
     keywords: list[dict]
     context: list[str]
     link_targets: list[dict]
+    word_count: int | None
     article: dict
 
 @dataclass
@@ -57,6 +59,31 @@ def load_keywords(
     state,
     runtime,
 ):
+
+    # Keywords the SEO team assigned to this topic take priority. They carry a
+    # role (primary / secondary) that the prompt below explains to the writer.
+    assigned = runtime.context.db.scalars(
+        select(TopicKeyword)
+        .where(TopicKeyword.topic_id == state["topic_id"])
+        .order_by(TopicKeyword.id)
+    ).all()
+
+    if assigned:
+        return {
+            "keywords": [
+                {
+                    "keyword": link.keyword.keyword,
+                    "role": link.role,
+                    "search_volume": link.keyword.search_volume,
+                    "cpc": link.keyword.cpc,
+                    "competition": link.keyword.competition,
+                }
+                for link in sorted(
+                    assigned,
+                    key=lambda l: 0 if l.role == ROLE_PRIMARY else 1,
+                )
+            ]
+        }
 
     metrics = runtime.context.db.scalars(
         select(KeywordMetric)
@@ -126,6 +153,19 @@ def generate_article(
     runtime,
 ):
 
+    word_count = state.get("word_count")
+
+    if word_count:
+        length_rule = (
+            f"- The article body (the \"content\" field, excluding FAQs) must be "
+            f"about {word_count} words long: no fewer than "
+            f"{round(word_count * 0.9)} and no more than "
+            f"{round(word_count * 1.1)} words. Plan the number of sections "
+            f"so the length lands in that range."
+        )
+    else:
+        length_rule = "- Write a complete long-form article."
+
     prompt = f"""
 Create an SEO optimized article.
 
@@ -147,9 +187,14 @@ Internal link targets (real existing pages on this site):
 
 Requirements:
 
-- Write a complete long-form article.
+{length_rule}
 - Match the website's services and audience.
 - Use the provided keywords naturally.
+- If a keyword has a "role": the "primary" keyword is the article's main focus.
+  Put it in the title, the meta title, the meta description, the first
+  paragraph and at least one H2 heading. Each "secondary" keyword is a
+  supporting term: work every one into the body at least once, ideally in a
+  heading or FAQ. Never repeat any keyword so often that it reads as stuffing.
 - Do not mention AI.
 - Add internal links ONLY to the URLs listed in "Internal link targets" above.
   Link from natural, descriptive anchor text using Markdown: [anchor](url).
@@ -167,14 +212,13 @@ Requirements:
 Visuals (optional, only when they genuinely help the reader):
 
 - You may add up to 5 visual blocks where they aid understanding. Do NOT force
-  them — many good articles need none. Each is ONE of these types:
+  them — many good articles need none. Each is ONE of these types. Never add
+  photos or stock images to the article:
     - "table": an HTML comparison/spec/pricing table you write yourself in the
       "html" field (use <table><thead><tbody> ... </table>).
     - "chart": numeric data worth charting. Provide "chart" with "type"
       (bar|line|pie|doughnut), "title", "labels" (array), and "datasets"
       (array of {{"label","data"}}). Only use real, article-relevant numbers.
-    - "image": a relevant stock photo. Provide a short "prompt" (a plain search
-      phrase describing the subject) and "alt" text.
 - For every visual block, put a placeholder [[visual:ID]] on its own line in the
   content exactly where it belongs, where ID matches the block's "id".
 

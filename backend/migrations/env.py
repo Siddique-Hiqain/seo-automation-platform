@@ -10,6 +10,7 @@ from app.models.content_chunk import ContentChunk
 from app.models.website_profile import WebsiteProfile
 from app.models.topic import Topic
 from app.models.keyword_metric import KeywordMetric
+from app.models.keyword import Keyword, TopicKeyword
 from app.models.article import Article
 from app.models.wordpress_integration import WordPressIntegration
 from app.models.wordpress_connect_state import WordPressConnectState

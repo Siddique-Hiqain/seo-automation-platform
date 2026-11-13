@@ -66,6 +66,7 @@ from app.graphs.article_writer import (
     ArticleWriterContext,
 )
 from app.schemas.article import (
+    ArticleWriteRequest,
     ArticleWriterResponse,
     ArticleListResponse,
     ArticleItem,
@@ -669,6 +670,7 @@ def get_topics(
                 "search_intent": topic.search_intent,
                 "business_value": topic.business_value,
                 "priority_score": topic.priority_score,
+                "score_keyword": topic.score_keyword,
                 "reasoning": topic.reasoning,
             }
             for topic in topics
@@ -759,6 +761,7 @@ def score_topics(
 )
 def write_article(
     topic_id: int,
+    payload: ArticleWriteRequest | None = None,
     db: Session = Depends(get_db),
 ):
 
@@ -783,6 +786,7 @@ def write_article(
                 "topic": {},
                 "keywords": [],
                 "context": [],
+                "word_count": payload.word_count if payload else None,
                 "article": {},
             },
 

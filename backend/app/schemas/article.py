@@ -1,6 +1,18 @@
 from datetime import datetime
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
+
+MIN_WORD_COUNT = 300
+MAX_WORD_COUNT = 4000
+
+
+class ArticleWriteRequest(BaseModel):
+    # Optional target length. None keeps the writer's default long-form length.
+    word_count: int | None = Field(
+        default=None,
+        ge=MIN_WORD_COUNT,
+        le=MAX_WORD_COUNT,
+    )
 
 
 class ArticleWriterResponse(BaseModel):

@@ -109,39 +109,13 @@ def calculate_scores(
             key=lambda x: x["search_volume"]
         )
 
-        volume_score = calculate_volume_score(
-            best_metric["search_volume"]
-        )
-
-        cpc_score = calculate_cpc_score(
-            best_metric["cpc"]
-        )
-
-        competition_score = calculate_competition_score(
-            best_metric["competition"]
-        )
-
-        business_score = calculate_business_score(
-            topic["business_value"]
-        )
-
-        final_score = (
-            volume_score * 0.4
-            +
-            cpc_score * 0.2
-            +
-            competition_score * 0.2
-            +
-            business_score * 0.2
-        )
-
         scores.append(
             {
                 "topic_id": topic["id"],
 
-                "score": round(
-                    final_score,
-                    2
+                "score": score_from_metric(
+                    best_metric,
+                    topic["business_value"],
                 )
             }
         )
@@ -150,6 +124,52 @@ def calculate_scores(
     return {
         "scores": scores
     }
+
+def score_from_metric(metric, business_value):
+    """The priority score for one keyword's metrics plus the topic's business value.
+
+    Shared by the full scoring run and by rescoring a single topic from the
+    primary keyword the SEO team chose, so both always use the same formula.
+    """
+    volume_score = calculate_volume_score(
+        metric.get("search_volume") or 0
+    )
+
+    cpc_score = calculate_cpc_score(
+        metric.get("cpc") or 0
+    )
+
+    competition_score = calculate_competition_score(
+        metric.get("competition")
+    )
+
+    business_score = calculate_business_score(
+        business_value
+    )
+
+    final_score = (
+        volume_score * 0.4
+        +
+        cpc_score * 0.2
+        +
+        competition_score * 0.2
+        +
+        business_score * 0.2
+    )
+
+    return round(
+        final_score,
+        2
+    )
+
+
+def priority_level_for(score):
+    if score >= 80:
+        return "High"
+    if score >= 50:
+        return "Medium"
+    return "Low"
+
 
 #Calculation functions for individual scores based on given criteria
 def calculate_volume_score(volume):
@@ -200,16 +220,13 @@ def save_scores(
             item["topic_id"]
         )
 
+        # The SEO team picked a primary keyword for this topic and the score
+        # already reflects it. Keep it, rather than going back to the AI ideas.
+        if topic.score_keyword:
+            continue
+
         topic.priority_score = item["score"]
-
-        if item["score"] >= 80:
-            topic.priority_level = "High"
-
-        elif item["score"] >= 50:
-            topic.priority_level = "Medium"
-
-        else:
-            topic.priority_level = "Low"
+        topic.priority_level = priority_level_for(item["score"])
 
     db.commit()
 

@@ -15,6 +15,8 @@ import { useAgentRunReason, useAgents, useArticles, useIsWriting, useTopics, use
 import { stepLabel, usePipeline } from "../../lib/pipeline";
 import type { ArticleItem, Topic } from "../../lib/types";
 import { cn } from "../../lib/utils";
+import { TopicKeywordsField } from "./TopicKeywordsField";
+import { WordCountField, parseWordCount } from "./WordCountField";
 
 type Sort = "priority" | "value" | "title";
 const VALUE_RANK: Record<string, number> = { high: 3, medium: 2, low: 1 };
@@ -196,7 +198,7 @@ export function TopicsTab({ websiteId }: { websiteId: number }) {
   );
 }
 
-function ScoreMeter({ score }: { score: number | null | undefined }) {
+function ScoreMeter({ score, keyword }: { score: number | null | undefined; keyword?: string | null }) {
   if (score == null)
     return (
       <div className="text-right">
@@ -215,15 +217,30 @@ function ScoreMeter({ score }: { score: number | null | undefined }) {
       <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-surface-2">
         <div className={cn("h-full rounded-full transition-all duration-700", color)} style={{ width: `${Math.min(100, score)}%` }} />
       </div>
+      {keyword && (
+        <div className="mt-1.5 truncate text-[10px] text-ink-3" title={`Score based on the primary keyword: ${keyword}`}>
+          Based on “{keyword}”
+        </div>
+      )}
     </div>
   );
 }
 
 function TopicCard({ topic, websiteId, article }: { topic: Topic; websiteId: number; article?: ArticleItem }) {
   const [open, setOpen] = useState(false);
+  const [wordCount, setWordCount] = useState("");
   const topicId = topic.id ?? -1;
   const write = useWriteArticle(websiteId, topicId);
   const writing = useIsWriting(topicId);
+  const { value: wordCountValue, error: wordCountError } = parseWordCount(wordCount);
+
+  const startWriting = () => {
+    if (wordCountError) {
+      setOpen(true); // show the field so the problem is visible
+      return;
+    }
+    write.mutate(wordCountValue);
+  };
 
   return (
     <Card className={cn("transition-colors", writing && "border-brand-500/40")}>
@@ -256,7 +273,7 @@ function TopicCard({ topic, websiteId, article }: { topic: Topic; websiteId: num
 
         <div className="flex items-center gap-3 sm:gap-5">
           <div className="flex-1 sm:flex-none">
-            <ScoreMeter score={topic.priority_score} />
+            <ScoreMeter score={topic.priority_score} keyword={topic.score_keyword} />
           </div>
           {article?.id ? (
             <Link
@@ -266,7 +283,7 @@ function TopicCard({ topic, websiteId, article }: { topic: Topic; websiteId: num
               <FileCheck2 className="size-3.5" /> Open article
             </Link>
           ) : (
-            <Button size="sm" icon={PenLine} loading={writing} disabled={topic.id == null} onClick={() => write.mutate()} className="h-9 w-32">
+            <Button size="sm" icon={PenLine} loading={writing} disabled={topic.id == null} onClick={startWriting} className="h-9 w-32">
               {writing ? "Writing…" : "Write article"}
             </Button>
           )}
@@ -280,7 +297,7 @@ function TopicCard({ topic, websiteId, article }: { topic: Topic; websiteId: num
         </div>
       )}
 
-      {topic.reasoning && (
+      {!article && (
         <>
           <button
             onClick={() => setOpen((o) => !o)}
@@ -288,9 +305,18 @@ function TopicCard({ topic, websiteId, article }: { topic: Topic; websiteId: num
             className="flex w-full cursor-pointer items-center gap-1.5 border-t border-line px-5 py-2.5 text-xs font-medium text-ink-3 transition hover:text-ink"
           >
             <ChevronDown className={cn("size-3.5 transition-transform", open && "rotate-180")} />
-            Why this topic
+            Expand
           </button>
-          {open && <p className="animate-fade-in px-5 pb-4 text-sm leading-relaxed text-ink-2">{topic.reasoning}</p>}
+          {open && (
+            <div className="animate-fade-in px-5 pb-4">
+              <div className="max-w-2xl space-y-5">
+                <div className="max-w-sm">
+                  <WordCountField value={wordCount} onChange={setWordCount} error={wordCountError} />
+                </div>
+                {topic.id != null && <TopicKeywordsField websiteId={websiteId} topicId={topic.id} />}
+              </div>
+            </div>
+          )}
         </>
       )}
     </Card>

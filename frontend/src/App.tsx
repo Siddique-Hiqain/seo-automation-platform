@@ -4,6 +4,7 @@ import { HomePage, LegacyWebsiteRedirect } from "./pages/HomePage";
 import { CompanyLayout } from "./pages/company/CompanyLayout";
 import { ArticlesPage } from "./pages/company/ArticlesPage";
 import { TopicsPage } from "./pages/company/TopicsPage";
+import { KeywordsPage } from "./pages/company/KeywordsPage";
 import { SettingsLayout } from "./pages/company/settings/SettingsLayout";
 import {
   AssetsSettings,
@@ -36,6 +37,7 @@ const router = createBrowserRouter([
           { path: "articles", element: <ArticlesPage /> },
           { path: "articles/:articleId", lazy: articleEditor },
           { path: "topics", element: <TopicsPage /> },
+          { path: "keywords", element: <KeywordsPage /> },
           {
             path: "settings",
             element: <SettingsLayout />,

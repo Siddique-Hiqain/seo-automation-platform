@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useMatch } from "react-router-dom";
 import { useMutationState } from "@tanstack/react-query";
-import { FileText, Lightbulb, Menu, Settings, type LucideIcon } from "lucide-react";
+import { FileText, KeyRound, Lightbulb, Menu, Settings, type LucideIcon } from "lucide-react";
 import { AddWebsiteDialog } from "./AddWebsiteDialog";
 import { CompanyAvatar, CompanySwitcher } from "./CompanySwitcher";
 import { Spinner } from "./ui";
@@ -108,6 +108,7 @@ function Sidebar({ currentId, onAdd }: { currentId: number | null; onAdd: () => 
       <nav className="mt-3 space-y-1 px-3" aria-label="Main">
         <NavItem to={companyPath.articles(id)} icon={FileText} label="Articles" disabled={!hasCompany} />
         <NavItem to={companyPath.topics(id)} icon={Lightbulb} label="Topic Research" disabled={!hasCompany} />
+        <NavItem to={companyPath.keywords(id)} icon={KeyRound} label="Keywords" disabled={!hasCompany} />
         <NavItem to={companyPath.settings(id)} icon={Settings} label="Settings" disabled={!hasCompany} />
       </nav>
 

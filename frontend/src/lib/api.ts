@@ -7,7 +7,11 @@ import type {
   GscConnectResponse,
   GscIntegration,
   HealthResponse,
+  KeywordFetchMetricsResponse,
+  KeywordLibraryResponse,
   KeywordResearchResponse,
+  KeywordUploadResponse,
+  TopicKeywords,
   TopicResearchResponse,
   TopicScoreResponse,
   Website,
@@ -116,9 +120,23 @@ export const api = {
   researchTopics: (id: number) => post<TopicResearchResponse>(`/api/websites/${id}/topics/research`),
   getTopics: (id: number) => request<TopicResearchResponse>(`/api/websites/${id}/topics`),
   researchKeywords: (id: number) => post<KeywordResearchResponse>(`/api/websites/${id}/keywords/research`),
+  getKeywordLibrary: (id: number) => request<KeywordLibraryResponse>(`/api/websites/${id}/keyword-library`),
+  uploadKeywords: (id: number, text: string) =>
+    post<KeywordUploadResponse>(`/api/websites/${id}/keyword-library/upload`, { text }),
+  deleteKeywords: (id: number, ids: number[]) =>
+    post<{ deleted: number }>(`/api/websites/${id}/keyword-library/delete`, { ids }),
+  fetchKeywordMetrics: (id: number, ids?: number[]) =>
+    post<KeywordFetchMetricsResponse>(`/api/websites/${id}/keyword-library/fetch-metrics`, { ids: ids ?? null }),
+  getTopicKeywords: (topicId: number) => request<TopicKeywords>(`/api/websites/topics/${topicId}/keywords`),
+  setTopicKeywords: (topicId: number, primaryId: number | null, secondaryIds: number[]) =>
+    request<TopicKeywords>(`/api/websites/topics/${topicId}/keywords`, {
+      method: "PUT",
+      body: JSON.stringify({ primary_id: primaryId, secondary_ids: secondaryIds }),
+    }),
   scoreTopics: (id: number) => post<TopicScoreResponse>(`/api/websites/${id}/topics/score`),
 
-  writeArticle: (topicId: number) => post<ArticleWriterResponse>(`/api/websites/topics/${topicId}/write`),
+  writeArticle: (topicId: number, wordCount?: number | null) =>
+    post<ArticleWriterResponse>(`/api/websites/topics/${topicId}/write`, wordCount ? { word_count: wordCount } : undefined),
   listArticles: (id: number) => request<ArticleListResponse>(`/api/websites/${id}/articles`),
   getArticle: (articleId: number) => request<ArticleDetail>(`/api/articles/${articleId}`),
   updateArticle: (articleId: number, data: ArticleUpdateRequest) =>

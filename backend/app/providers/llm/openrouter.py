@@ -47,7 +47,7 @@ class OpenRouterProvider(LLMProvider):
                 self.API_URL,
                 headers=headers,
                 json=payload,
-                timeout=60.0,
+                timeout=180.0,
             )
 
             response.raise_for_status()

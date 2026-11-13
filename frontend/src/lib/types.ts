@@ -58,6 +58,8 @@ export interface Topic {
   search_intent: string;
   business_value: string | null;
   priority_score?: number | null;
+  /** Set when the score was calculated from the primary keyword the team chose. */
+  score_keyword?: string | null;
   reasoning: string | null;
 }
 
@@ -70,6 +72,46 @@ export interface TopicResearchResponse {
 export interface KeywordResearchResponse {
   website_id: number;
   keywords_created: number;
+}
+
+/** Where a library keyword came from: the SEO team's upload, or the AI's topic research. */
+export type KeywordSource = "uploaded" | "ai_suggested";
+
+export interface LibraryKeyword {
+  id: number;
+  keyword: string;
+  source: KeywordSource;
+  search_volume: number | null;
+  cpc: number | null;
+  competition: string | null;
+  /** True once DataForSEO was asked about this keyword, even if it had no numbers. */
+  has_metrics: boolean;
+  /** How many topics use this keyword. */
+  used_in: number;
+}
+
+export interface KeywordLibraryResponse {
+  website_id: number;
+  keywords: LibraryKeyword[];
+}
+
+export interface KeywordUploadResponse {
+  added: number;
+  duplicates: number;
+  claimed: number;
+  skipped: number;
+}
+
+export interface KeywordFetchMetricsResponse {
+  requested: number;
+  with_data: number;
+  remaining: number;
+}
+
+export interface TopicKeywords {
+  topic_id: number;
+  primary: LibraryKeyword | null;
+  secondary: LibraryKeyword[];
 }
 
 export interface TopicScoreResponse {

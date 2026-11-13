@@ -10,6 +10,8 @@ export const keys = {
   topics: (id: number) => ["website", id, "topics"] as const,
   articles: (id: number) => ["website", id, "articles"] as const,
   article: (id: number) => ["article", id] as const,
+  keywords: (id: number) => ["website", id, "keywords"] as const,
+  topicKeywords: (topicId: number) => ["topic", topicId, "keywords"] as const,
   wordpressIntegration: (id: number) => ["website", id, "wordpress-integration"] as const,
   gscIntegration: (id: number) => ["website", id, "gsc-integration"] as const,
   articleMetrics: (id: number) => ["article", id, "search-metrics"] as const,
@@ -45,6 +47,18 @@ export function useProfile(id: number) {
 
 export function useTopics(id: number) {
   return useQuery({ queryKey: keys.topics(id), queryFn: () => api.getTopics(id) });
+}
+
+export function useKeywordLibrary(id: number) {
+  return useQuery({ queryKey: keys.keywords(id), queryFn: () => api.getKeywordLibrary(id) });
+}
+
+export function useTopicKeywords(topicId: number, enabled = true) {
+  return useQuery({
+    queryKey: keys.topicKeywords(topicId),
+    queryFn: () => api.getTopicKeywords(topicId),
+    enabled: enabled && topicId > 0,
+  });
 }
 
 export function useArticles(id: number) {
@@ -301,13 +315,77 @@ export function useAgentRunReason(websiteId: number): AgentRunReason | null {
   return reasons[0] ?? null;
 }
 
+export function useUploadKeywords(websiteId: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (text: string) => api.uploadKeywords(websiteId, text),
+    onSuccess: (r) => {
+      qc.invalidateQueries({ queryKey: keys.keywords(websiteId) });
+      const parts = [`${r.added} added`];
+      if (r.claimed) parts.push(`${r.claimed} AI keyword${r.claimed === 1 ? "" : "s"} marked as uploaded`);
+      if (r.duplicates) parts.push(`${r.duplicates} duplicate${r.duplicates === 1 ? "" : "s"} skipped`);
+      if (r.skipped) parts.push(`${r.skipped} too long, skipped`);
+      toast.success(parts.join(" · "));
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+}
+
+export function useDeleteKeywords(websiteId: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (ids: number[]) => api.deleteKeywords(websiteId, ids),
+    onSuccess: (r) => {
+      qc.invalidateQueries({ queryKey: keys.keywords(websiteId) });
+      qc.invalidateQueries({ queryKey: keys.topics(websiteId) });
+      qc.invalidateQueries({ queryKey: ["topic"] });
+      toast.success(`${r.deleted} keyword${r.deleted === 1 ? "" : "s"} deleted.`);
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+}
+
+export function useFetchKeywordMetrics(websiteId: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (ids?: number[]) => api.fetchKeywordMetrics(websiteId, ids),
+    onSuccess: (r) => {
+      qc.invalidateQueries({ queryKey: keys.keywords(websiteId) });
+      qc.invalidateQueries({ queryKey: keys.topics(websiteId) });
+      qc.invalidateQueries({ queryKey: ["topic"] });
+      if (r.requested === 0) toast.info("Every keyword already has metrics.");
+      else
+        toast.success(
+          `Looked up ${r.requested} keyword${r.requested === 1 ? "" : "s"}: ${r.with_data} had search data.` +
+            (r.remaining ? ` ${r.remaining} more are waiting. Run it again to continue.` : ""),
+        );
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+}
+
+export function useSetTopicKeywords(websiteId: number, topicId: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ primaryId, secondaryIds }: { primaryId: number | null; secondaryIds: number[] }) =>
+      api.setTopicKeywords(topicId, primaryId, secondaryIds),
+    onSuccess: (data) => {
+      qc.setQueryData(keys.topicKeywords(topicId), data);
+      qc.invalidateQueries({ queryKey: keys.keywords(websiteId) });
+      // A primary keyword can change the topic's priority score.
+      qc.invalidateQueries({ queryKey: keys.topics(websiteId) });
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+}
+
 export const writeMutationKey = (topicId: number) => ["write", topicId] as const;
 
 export function useWriteArticle(websiteId: number, topicId: number) {
   const qc = useQueryClient();
   return useMutation({
     mutationKey: writeMutationKey(topicId),
-    mutationFn: () => api.writeArticle(topicId),
+    mutationFn: (wordCount?: number | null) => api.writeArticle(topicId, wordCount),
     onSuccess: (r) => {
       toast.success(`Article drafted: ${r.article.title ?? "Untitled"}`);
       qc.invalidateQueries({ queryKey: keys.articles(websiteId) });

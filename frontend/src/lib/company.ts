@@ -99,5 +99,6 @@ export const companyPath = {
   articles: (id: number) => `/c/${id}/articles`,
   article: (id: number, articleId: number) => `/c/${id}/articles/${articleId}`,
   topics: (id: number) => `/c/${id}/topics`,
+  keywords: (id: number) => `/c/${id}/keywords`,
   settings: (id: number) => `/c/${id}/settings`,
 };

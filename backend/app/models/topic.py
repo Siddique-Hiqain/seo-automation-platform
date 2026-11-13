@@ -11,6 +11,8 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column
 from app.db.base import Base
+# Registers the keyword tables so the relationship below can resolve them.
+from app.models import keyword as _keyword_models  # noqa: F401
 from sqlalchemy.orm import relationship
 
 
@@ -82,10 +84,25 @@ class Topic(Base):
     )
 
 
+    # Set when the score was calculated from the primary keyword the SEO team
+    # chose, instead of the AI's original keyword ideas. None otherwise.
+    score_keyword: Mapped[str | None] = mapped_column(
+        String(255),
+        nullable=True,
+    )
+
+
     keyword_metrics = relationship(
         "KeywordMetric",
         back_populates="topic",
         cascade="all, delete",
+    )
+
+
+    keyword_assignments = relationship(
+        "TopicKeyword",
+        cascade="all, delete-orphan",
+        order_by="TopicKeyword.id",
     )
 
 

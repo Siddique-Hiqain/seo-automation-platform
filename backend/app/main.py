@@ -6,6 +6,7 @@ from app.core.config import settings
 from app.db.database import engine
 from app.api.websites import router as websites_router
 from app.api.articles import router as articles_router
+from app.api.keywords import router as keywords_router
 from app.api.wordpress import router as wordpress_router
 from app.api.google_search_console import router as google_search_console_router
 from app.services.scheduler import start_scheduler, stop_scheduler
@@ -34,6 +35,7 @@ app = FastAPI(
 api_router = APIRouter(prefix="/api")
 api_router.include_router(websites_router)
 api_router.include_router(articles_router)
+api_router.include_router(keywords_router)
 api_router.include_router(wordpress_router)
 api_router.include_router(google_search_console_router)
 app.include_router(api_router)
