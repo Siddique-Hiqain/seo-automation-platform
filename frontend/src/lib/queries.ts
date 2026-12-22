@@ -177,7 +177,7 @@ export function useArticleMetrics(articleId: number) {
   });
 }
 
-/* ----------------------- Featured image (Pixabay) ----------------------- */
+/* ----------------------- Featured image (AI) ---------------------------- */
 
 export function useRefreshFeaturedImage(articleId: number) {
   const qc = useQueryClient();

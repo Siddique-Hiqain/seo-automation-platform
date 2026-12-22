@@ -31,8 +31,8 @@ from app.schemas.search import (
 from app.services.semantic_search import (
     semantic_search,
 )
-from app.providers.llm.openrouter import (
-    OpenRouterProvider,
+from app.providers.llm.self_hosted import (
+    SelfHostedLLMProvider,
 )
 from app.graphs.website_profile import (
     WebsiteProfileContext,
@@ -76,7 +76,7 @@ from app.schemas.topic_score import (
 )
 from app.models.article import Article
 from app.services.scheduler import isoformat_utc
-from app.services import pixabay
+from app.services import image_generation
 
 
 
@@ -511,7 +511,7 @@ def generate_website_profile(
             detail="Website not found",
         )
 
-    llm = OpenRouterProvider()
+    llm = SelfHostedLLMProvider()
 
     try:
         result = website_profile_graph.invoke(
@@ -600,7 +600,7 @@ def research_topics(
             detail="Website not found",
         )
 
-    llm = OpenRouterProvider()
+    llm = SelfHostedLLMProvider()
 
     try:
         result = topic_research_graph.invoke(
@@ -698,7 +698,7 @@ def research_keywords(
             detail="Website not found",
         )
 
-    llm = OpenRouterProvider()
+    llm = SelfHostedLLMProvider()
 
     result = keyword_research_graph.invoke(
 
@@ -776,7 +776,7 @@ def write_article(
             detail="Topic not found",
         )
 
-    llm = OpenRouterProvider()
+    llm = SelfHostedLLMProvider()
 
     try:
 
@@ -807,9 +807,9 @@ def write_article(
 
     article_payload = result["article"]
     article_id = article_payload.get("id")
-    if article_id and pixabay.is_configured():
+    if article_id and image_generation.is_configured():
         try:
-            image_url = pixabay.attach_featured_image(db, article_id)
+            image_url = image_generation.attach_featured_image(db, article_id)
             if image_url:
                 article_payload["featured_image_url"] = image_url
         except Exception:  # image is a nice-to-have; never fail the write

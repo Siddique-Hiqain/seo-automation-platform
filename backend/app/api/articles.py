@@ -14,7 +14,7 @@ from app.services.credential_cipher import (
     CredentialConfigurationError,
     CredentialDecryptionError,
 )
-from app.services import pixabay
+from app.services import image_generation
 from app.services.scheduler import (
     STATUS_FAILED,
     STATUS_SCHEDULED,
@@ -212,17 +212,15 @@ def refresh_featured_image(article_id: int, db: Session = Depends(get_db)):
     article = db.get(Article, article_id)
     if article is None:
         raise HTTPException(status_code=404, detail="Article not found")
-    if not pixabay.is_configured():
+    if not image_generation.is_configured():
         raise HTTPException(
             status_code=503,
-            detail="Image search is not configured. Set PIXABAY_API_KEY.",
+            detail="Image generation is not configured. Set IMAGE_API_URL.",
         )
-    url = pixabay.attach_featured_image(db, article_id)
-    if not url:
-        raise HTTPException(
-            status_code=404,
-            detail="No matching image was found. Try editing the title or keyword.",
-        )
+    try:
+        image_generation.replace_featured_image(db, article)
+    except image_generation.ImageGenerationError as exc:
+        raise HTTPException(status_code=502, detail=f"Image generation failed: {exc}") from exc
     db.refresh(article)
     return article_detail(article)
 
@@ -235,7 +233,9 @@ def remove_featured_image(article_id: int, db: Session = Depends(get_db)):
     article = db.get(Article, article_id)
     if article is None:
         raise HTTPException(status_code=404, detail="Article not found")
+    previous = article.featured_image_url
     article.featured_image_url = None
     db.commit()
+    image_generation.delete_local_image(previous)
     db.refresh(article)
     return article_detail(article)

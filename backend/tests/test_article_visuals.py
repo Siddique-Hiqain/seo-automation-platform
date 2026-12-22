@@ -34,7 +34,7 @@ class RenderVisualsTests(unittest.TestCase):
 
     def test_image_blocks_are_ignored_and_never_search_for_photos(self):
         # Stock photos are no longer placed inside the article body, even if the model asks for one.
-        with patch("app.services.pixabay.search_image") as search:
+        with patch("app.services.image_generation.generate_image") as search:
             out = article_visuals.render_visuals(
                 "a[[visual:1]]b", [{"id": 1, "type": "image", "prompt": "dog", "alt": "dog"}]
             )
@@ -72,11 +72,7 @@ class RenderVisualsTests(unittest.TestCase):
 
 class ContentImageHostAllowlistTests(unittest.TestCase):
     def test_allows_content_generators_over_https(self):
-        for url in (
-            "https://quickchart.io/chart?c=%7B%7D",
-            "https://cdn.pixabay.com/x.jpg",
-        ):
-            self.assertTrue(_host_allowed(url, _CONTENT_IMAGE_HOSTS), url)
+        self.assertTrue(_host_allowed("https://quickchart.io/chart?c=%7B%7D", _CONTENT_IMAGE_HOSTS))
 
     def test_blocks_other_hosts_and_http(self):
         self.assertFalse(_host_allowed("http://quickchart.io/chart", _CONTENT_IMAGE_HOSTS))

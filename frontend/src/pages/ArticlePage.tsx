@@ -814,7 +814,7 @@ function FeaturedImage({ article }: { article: ArticleDetail }) {
           </div>
           <div className="mt-3 flex gap-2">
             <Button size="sm" variant="secondary" icon={RefreshCw} loading={refresh.isPending} disabled={busy} onClick={() => refresh.mutate()}>
-              Replace
+              Regenerate
             </Button>
             <Button
               size="sm"
@@ -833,10 +833,10 @@ function FeaturedImage({ article }: { article: ArticleDetail }) {
       ) : (
         <>
           <p className="mt-3 text-xs leading-relaxed text-ink-3">
-            No featured image yet. Pick one from Pixabay based on this article's topic.
+            No featured image yet. Generate one with AI from this article's topic. It can take up to a minute.
           </p>
           <Button size="sm" variant="secondary" icon={ImageIcon} loading={refresh.isPending} disabled={busy} onClick={() => refresh.mutate()} className="mt-3">
-            Find image
+            Generate image
           </Button>
         </>
       )}

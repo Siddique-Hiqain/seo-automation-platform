@@ -15,6 +15,7 @@ from app.core.config import settings
 from app.models.article import Article
 from app.models.wordpress_integration import WordPressIntegration
 from app.services.credential_cipher import get_credential_cipher
+from app.services import image_generation
 from app.services.keyword_library import focus_keyword_for_topic
 
 
@@ -214,8 +215,11 @@ _ALLOWED_IMAGE_EXTENSIONS = {
 
 # Hosts we will fetch images from server-side. Narrow allowlists prevent SSRF
 # via a user- or model-supplied URL.
+# Featured images are normally our own generated files (read from disk, see
+# services/image_generation.py). pixabay.com stays allowed only so articles saved
+# before the switch to generated images still publish with their image.
 _FEATURED_IMAGE_HOSTS = ("pixabay.com",)
-_CONTENT_IMAGE_HOSTS = ("pixabay.com", "quickchart.io")
+_CONTENT_IMAGE_HOSTS = ("quickchart.io",)
 _IMG_SRC = re.compile(r'(<img\b[^>]*?\bsrc=")([^"]+)(")', re.IGNORECASE)
 
 
@@ -226,7 +230,7 @@ def _host_allowed(url: str, suffixes: tuple[str, ...]) -> bool:
 
 
 def _is_allowed_image_url(url: str) -> bool:
-    """Featured-image allowlist (Pixabay only)."""
+    """Remote featured-image allowlist (legacy Pixabay URLs only)."""
     return _host_allowed(url, _FEATURED_IMAGE_HOSTS)
 
 
@@ -300,10 +304,12 @@ def upload_featured_media(
     image_url: str,
     alt_text: str,
 ) -> int | None:
-    """Copy a Pixabay image into the WordPress media library; return its id."""
-    if not _host_allowed(image_url, _FEATURED_IMAGE_HOSTS):
-        return None
-    downloaded = _download_image(image_url)
+    """Copy the featured image into the WordPress media library; return its id."""
+    downloaded = image_generation.read_local_image(image_url)
+    if downloaded is None:
+        if not _host_allowed(image_url, _FEATURED_IMAGE_HOSTS):
+            return None
+        downloaded = _download_image(image_url)
     if downloaded is None:
         return None
     result = _upload_bytes_to_media(client, rest_root, auth, *downloaded, alt_text)

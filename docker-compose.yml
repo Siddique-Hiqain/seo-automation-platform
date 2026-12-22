@@ -30,6 +30,9 @@ services:
       # "host.docker.internal" (requires MySQL to listen on the docker bridge/host
       # gateway, not only 127.0.0.1 — see .env.example).
       - "host.docker.internal:host-gateway"
+    volumes:
+      # Generated featured images (MEDIA_DIR defaults to /app/backend/media).
+      - media:/app/backend/media
     depends_on:
       - qdrant
 
@@ -45,3 +48,4 @@ services:
 
 volumes:
   qdrant_storage:
+  media:

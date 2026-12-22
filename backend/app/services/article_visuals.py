@@ -7,9 +7,9 @@ turn each spec into HTML the article can carry on its own:
 - ``table``  -> the agent's own HTML table (native, no external call)
 - ``chart``  -> a QuickChart image URL built from the agent's data
 
-Stock photos are deliberately not rendered inside the article. The featured image
-is chosen separately by services/pixabay.py. A block of any other type, such as
-"image", is dropped.
+Photos are deliberately not rendered inside the article. The featured image is
+generated separately by services/image_generation.py. A block of any other type,
+such as "image", is dropped.
 
 Charts are referenced by URL here (so the editor preview renders them
 immediately); on publish, services/wordpress.py copies each into the WordPress

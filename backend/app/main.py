@@ -1,6 +1,8 @@
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import APIRouter, FastAPI
+from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 from app.core.config import settings
 from app.db.database import engine
@@ -39,6 +41,11 @@ api_router.include_router(keywords_router)
 api_router.include_router(wordpress_router)
 api_router.include_router(google_search_console_router)
 app.include_router(api_router)
+
+# Generated featured images. Served under /api so the Vite dev proxy and nginx
+# already forward them to this app.
+Path(settings.media_dir).mkdir(parents=True, exist_ok=True)
+app.mount("/api/media", StaticFiles(directory=settings.media_dir), name="media")
 
 
 @app.get("/health")
