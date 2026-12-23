@@ -478,6 +478,7 @@ def crawl_website(
     )
 
     visited: set[str] = set()
+    crawled_keys: set[str] = set()
 
     allowed_hostname: str | None = None
 
@@ -539,6 +540,16 @@ def crawl_website(
                 allowed_hostname,
             ):
                 continue
+
+            # Different links can redirect to the same page (e.g. "example.com/"
+            # and "www.example.com/" both ending at the www homepage). Keep the
+            # first copy only; the URL is unique per website in the database,
+            # whose collation ignores case.
+            page_key = page.url.lower()
+            if page_key in crawled_keys:
+                continue
+            crawled_keys.add(page_key)
+            visited.add(page.url)
 
             crawled_pages.append(
                 page

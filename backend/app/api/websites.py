@@ -223,6 +223,13 @@ def crawl_entire_website(
             detail=str(exc),
         ) from exc
 
+    # Defensive: never insert the same URL twice in one save. The unique key
+    # (website_id, url) is case-insensitive in MySQL.
+    unique_pages = {}
+    for result in pages:
+        unique_pages.setdefault(result.url.lower(), result)
+    pages = list(unique_pages.values())
+
     for result in pages:
 
         existing_page = db.scalar(
@@ -257,6 +264,9 @@ def crawl_entire_website(
             )
 
             db.add(page)
+            # Write it now (the session doesn't autoflush) so the lookup above
+            # sees it for the next page, using MySQL's own URL comparison.
+            db.flush()
 
     if pages:
         website.status = "crawled"
