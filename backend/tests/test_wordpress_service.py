@@ -21,6 +21,7 @@ from app.services.wordpress import (
     WordPressConnectionError,
     build_wordpress_payload,
     normalize_site_url,
+    render_faq,
     verify_wordpress_credentials,
 )
 
@@ -105,6 +106,22 @@ class WordPressPayloadTests(unittest.TestCase):
         self.assertEqual(payload["excerpt"], "A useful description.")
         self.assertIn("<h1>Introduction</h1>", payload["content"])
         self.assertIn("Frequently Asked Questions", payload["content"])
+
+    def test_faq_renders_as_collapsed_accordion(self):
+        html_out = render_faq(
+            [
+                {"question": "Is <b>this</b> safe?", "answer": "**Yes.**"},
+                {"q": "Second?", "a": "<p>Sure.</p>"},
+                {"question": "", "answer": ""},
+            ]
+        )
+
+        self.assertEqual(html_out.count("<details"), 2)
+        self.assertEqual(html_out.count("<summary"), 2)
+        self.assertNotIn(" open", html_out)  # every answer starts collapsed
+        self.assertIn("Is &lt;b&gt;this&lt;/b&gt; safe?</h3></summary>", html_out)
+        self.assertIn("<strong>Yes.</strong>", html_out)
+        self.assertEqual(render_faq([]), "")
 
 
 class WordPressConnectionStorageTests(unittest.TestCase):

@@ -25,6 +25,8 @@ class ArticleWriterState(TypedDict):
     link_targets: list[dict]
     word_count: int | None
     article: dict
+    # Set when rewriting: the saved article to overwrite instead of adding a new one.
+    article_id: int | None
 
 @dataclass
 class ArticleWriterContext:
@@ -275,6 +277,23 @@ def save_article(
     article_data = state["article"]
 
     db = runtime.context.db
+
+    existing_id = state.get("article_id")
+    if existing_id:
+        # Rewrite: replace the text in place. The id, WordPress post, status,
+        # schedule, slug and featured image stay, so a republish updates the
+        # same live post.
+        article = db.get(Article, existing_id)
+        if article is None:
+            raise ValueError("The article to rewrite no longer exists.")
+        article.title = article_data["title"]
+        article.meta_title = article_data["meta_title"]
+        article.meta_description = article_data["meta_description"]
+        article.content = article_data["content"]
+        article.faq = article_data.get("faq")
+        db.commit()
+        db.refresh(article)
+        return {"article": {**article_data, "id": article.id}}
 
     article = Article(
         website_id=state["topic"]["website_id"],

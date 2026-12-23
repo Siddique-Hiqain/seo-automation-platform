@@ -139,6 +139,8 @@ export const api = {
     post<ArticleWriterResponse>(`/api/websites/topics/${topicId}/write`, wordCount ? { word_count: wordCount } : undefined),
   listArticles: (id: number) => request<ArticleListResponse>(`/api/websites/${id}/articles`),
   getArticle: (articleId: number) => request<ArticleDetail>(`/api/articles/${articleId}`),
+  rewriteArticle: (articleId: number, wordCount?: number | null) =>
+    post<ArticleDetail>(`/api/articles/${articleId}/rewrite`, wordCount ? { word_count: wordCount } : undefined),
   updateArticle: (articleId: number, data: ArticleUpdateRequest) =>
     request<{ message: string; article_id: number }>(`/api/articles/${articleId}`, {
       method: "PUT",

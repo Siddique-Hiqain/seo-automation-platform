@@ -144,11 +144,17 @@ def render_faq(faq: list | None) -> str:
             continue
         if not question.strip() and not answer.strip():
             continue
+        # A native <details>/<summary> accordion: collapsed by default, opens on
+        # click with no JavaScript, works in any theme, and passes WordPress's
+        # post-content HTML filter. The question stays an <h3> for SEO; inline
+        # styles keep it on the same line as the arrow without theme CSS.
         items.append(
-            '<div class="hiqain-faq-item">'
-            f"<h3>{html.escape(question)}</h3>"
-            f"{render_markdown_or_html(answer)}"
-            "</div>"
+            '<details class="hiqain-faq-item" style="margin:0 0 12px;border-bottom:1px solid #e5e7eb;padding:0 0 12px">'
+            '<summary style="cursor:pointer">'
+            f'<h3 style="display:inline;margin:0">{html.escape(question)}</h3>'
+            "</summary>"
+            f'<div class="hiqain-faq-answer" style="margin-top:8px">{render_markdown_or_html(answer)}</div>'
+            "</details>"
         )
     if not items:
         return ""

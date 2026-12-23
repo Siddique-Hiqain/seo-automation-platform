@@ -3,6 +3,7 @@ import { Database, KeyRound, Search, SearchX, Trash2, Upload } from "lucide-reac
 import { Badge, Button, Card, Dialog, EmptyState, ErrorState, Skeleton } from "../ui";
 import { useDeleteKeywords, useFetchKeywordMetrics, useKeywordLibrary, useUploadKeywords } from "../../lib/queries";
 import type { KeywordSource, LibraryKeyword } from "../../lib/types";
+import { formatDate, parseDate } from "../../lib/utils";
 
 const PAGE_SIZE = 100;
 const MAX_FILE_BYTES = 2 * 1024 * 1024;
@@ -18,6 +19,41 @@ const dash = <span className="text-ink-3">—</span>;
 function metricCell(k: LibraryKeyword, value: ReactNode | null) {
   if (value != null) return value;
   return k.has_metrics ? <span className="text-ink-3">No data</span> : dash;
+}
+
+/** Local calendar day of a keyword, used to group the table into date sections. */
+function dayKey(value: string | null): string {
+  const d = parseDate(value);
+  return d ? `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}` : "unknown";
+}
+
+function dayLabel(value: string | null): string {
+  const d = parseDate(value);
+  if (!d) return "Date unknown";
+  const today = new Date();
+  const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
+  const sameDay = (a: Date, b: Date) =>
+    a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+  if (sameDay(d, today)) return "Today";
+  if (sameDay(d, yesterday)) return "Yesterday";
+  return d.toLocaleDateString(undefined, {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    year: d.getFullYear() === today.getFullYear() ? undefined : "numeric",
+  });
+}
+
+/** Splits rows (already newest first) into consecutive same-day groups. */
+function groupByDay(rows: LibraryKeyword[]) {
+  const groups: { key: string; label: string; rows: LibraryKeyword[] }[] = [];
+  for (const k of rows) {
+    const key = dayKey(k.created_at);
+    const last = groups[groups.length - 1];
+    if (last && last.key === key) last.rows.push(k);
+    else groups.push({ key, label: dayLabel(k.created_at), rows: [k] });
+  }
+  return groups;
 }
 
 export function KeywordsActions({ websiteId }: { websiteId: number }) {
@@ -140,6 +176,16 @@ export function KeywordsTab({ websiteId }: { websiteId: number }) {
   }, [all, query, source]);
 
   const shown = visible.slice(0, limit);
+  const shownGroups = groupByDay(shown);
+  // Whole-day totals (not just the shown slice), so a header stays right when "Show more" splits a day.
+  const perDay = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const k of visible) {
+      const key = dayKey(k.created_at);
+      m.set(key, (m.get(key) ?? 0) + 1);
+    }
+    return m;
+  }, [visible]);
   const counts = useMemo(
     () => ({
       uploaded: all.filter((k) => k.source === "uploaded").length,
@@ -302,37 +348,52 @@ export function KeywordsTab({ websiteId }: { websiteId: number }) {
                 <th className="py-2.5 pr-4 pl-3 text-right font-medium">Used in</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-line">
-              {shown.map((k) => (
-                <tr key={k.id} className="transition hover:bg-surface-2/50">
-                  <td className="py-2.5 pl-4">
-                    <input
-                      type="checkbox"
-                      checked={selected.has(k.id)}
-                      onChange={() => toggle(k.id)}
-                      aria-label={`Select ${k.keyword}`}
-                      className="cursor-pointer"
-                    />
-                  </td>
-                  <td className="py-2.5 pr-3 font-medium text-ink">{k.keyword}</td>
-                  <td className="px-3 py-2.5">
-                    <SourceBadge source={k.source} />
-                  </td>
-                  <td className="px-3 py-2.5 text-right tabular-nums">
-                    {metricCell(k, k.search_volume != null ? k.search_volume.toLocaleString() : null)}
-                  </td>
-                  <td className="px-3 py-2.5 text-right tabular-nums">
-                    {metricCell(k, k.cpc != null ? `$${k.cpc.toFixed(2)}` : null)}
-                  </td>
-                  <td className="px-3 py-2.5">
-                    {metricCell(k, k.competition ? <span className="capitalize">{k.competition.toLowerCase()}</span> : null)}
-                  </td>
-                  <td className="py-2.5 pr-4 pl-3 text-right tabular-nums text-ink-2">
-                    {k.used_in > 0 ? `${k.used_in} topic${k.used_in === 1 ? "" : "s"}` : <span className="text-ink-3">Unused</span>}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
+            {shownGroups.map((group) => {
+              const total = perDay.get(group.key) ?? group.rows.length;
+              return (
+                <tbody key={group.key} className="divide-y divide-line border-t border-line first-of-type:border-t-0">
+                  <tr className="bg-surface-2/60">
+                    <th colSpan={7} scope="rowgroup" className="py-2 pr-4 pl-4 text-left text-xs font-semibold text-ink-2">
+                      {group.label}
+                      <span className="ml-2 font-normal text-ink-3">
+                        {total} keyword{total === 1 ? "" : "s"}
+                      </span>
+                    </th>
+                  </tr>
+                  {group.rows.map((k) => (
+                    <tr key={k.id} className="transition hover:bg-surface-2/50">
+                      <td className="py-2.5 pl-4">
+                        <input
+                          type="checkbox"
+                          checked={selected.has(k.id)}
+                          onChange={() => toggle(k.id)}
+                          aria-label={`Select ${k.keyword}`}
+                          className="cursor-pointer"
+                        />
+                      </td>
+                      <td className="py-2.5 pr-3 font-medium text-ink" title={`Added ${formatDate(k.created_at, true)}`}>
+                        {k.keyword}
+                      </td>
+                      <td className="px-3 py-2.5">
+                        <SourceBadge source={k.source} />
+                      </td>
+                      <td className="px-3 py-2.5 text-right tabular-nums">
+                        {metricCell(k, k.search_volume != null ? k.search_volume.toLocaleString() : null)}
+                      </td>
+                      <td className="px-3 py-2.5 text-right tabular-nums">
+                        {metricCell(k, k.cpc != null ? `$${k.cpc.toFixed(2)}` : null)}
+                      </td>
+                      <td className="px-3 py-2.5">
+                        {metricCell(k, k.competition ? <span className="capitalize">{k.competition.toLowerCase()}</span> : null)}
+                      </td>
+                      <td className="py-2.5 pr-4 pl-3 text-right tabular-nums text-ink-2">
+                        {k.used_in > 0 ? `${k.used_in} topic${k.used_in === 1 ? "" : "s"}` : <span className="text-ink-3">Unused</span>}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              );
+            })}
           </table>
           {visible.length > shown.length && (
             <div className="border-t border-line p-3 text-center">

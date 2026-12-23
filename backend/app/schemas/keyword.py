@@ -1,3 +1,5 @@
+from datetime import datetime
+
 from pydantic import BaseModel, Field
 
 
@@ -15,6 +17,8 @@ class KeywordOut(BaseModel):
     competition: str | None = None
     has_metrics: bool = False
     used_in: int = 0
+    # When the keyword was added to the library (uploaded, or synced from a topic).
+    created_at: datetime | None = None
 
 
 class KeywordLibraryResponse(BaseModel):

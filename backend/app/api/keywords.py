@@ -48,6 +48,7 @@ def _keyword_out(row: Keyword, used_in: int = 0) -> KeywordOut:
         competition=row.competition,
         has_metrics=row.metrics_fetched_at is not None,
         used_in=used_in,
+        created_at=row.created_at,
     )
 
 

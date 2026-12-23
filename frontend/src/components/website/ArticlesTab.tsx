@@ -1,9 +1,9 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowRight, CalendarClock, FileText, Lightbulb, PenLine, Search, Settings2 } from "lucide-react";
-import { Badge, Button, Card, Dialog, EmptyState, ErrorState, Skeleton } from "../ui";
-import { TopicKeywordsField } from "./TopicKeywordsField";
-import { WordCountField, parseWordCount } from "./WordCountField";
+import { Badge, Button, Card, EmptyState, ErrorState, Skeleton } from "../ui";
+import { ArticleConfigDialog } from "./ArticleConfigDialog";
+import { parseWordCount } from "./WordCountField";
 import { useArticles, useIsWriting, useWriteArticle } from "../../lib/queries";
 import type { ArticleItem } from "../../lib/types";
 import { cn, formatDate, timeAgo } from "../../lib/utils";
@@ -190,28 +190,21 @@ function UnwrittenRow({ websiteId, item }: { websiteId: number; item: ArticleIte
         </Button>
       </div>
 
-      <Dialog
+      <ArticleConfigDialog
         open={configOpen}
         onClose={() => setConfigOpen(false)}
-        title="Article configuration"
-        description={item.title}
-        size="lg"
-        footer={
-          <>
-            <Button variant="secondary" onClick={() => setWordCount("")}>
-              Reset
-            </Button>
-            <Button disabled={!!wordCountError} onClick={() => setConfigOpen(false)}>
-              Save
-            </Button>
-          </>
-        }
-      >
-        <div className="space-y-5">
-          <WordCountField value={wordCount} onChange={setWordCount} error={wordCountError} />
-          <TopicKeywordsField websiteId={websiteId} topicId={item.topic_id} />
-        </div>
-      </Dialog>
+        subtitle={item.title}
+        websiteId={websiteId}
+        topicId={item.topic_id}
+        wordCount={wordCount}
+        onWordCountChange={setWordCount}
+        actionLabel="Write article"
+        actionIcon={PenLine}
+        onAction={(target) => {
+          setConfigOpen(false);
+          write.mutate(target);
+        }}
+      />
     </div>
   );
 }

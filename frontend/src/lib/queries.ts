@@ -179,6 +179,27 @@ export function useArticleMetrics(articleId: number) {
 
 /* ----------------------- Featured image (AI) ---------------------------- */
 
+export const rewriteMutationKey = (articleId: number) => ["rewrite", articleId] as const;
+
+/** Writes the article again from its topic, replacing its title, meta tags, body and FAQs. */
+export function useRewriteArticle(articleId: number, websiteId: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationKey: rewriteMutationKey(articleId),
+    mutationFn: (wordCount?: number | null) => api.rewriteArticle(articleId, wordCount),
+    onSuccess: (article) => {
+      qc.setQueryData(keys.article(articleId), article);
+      qc.invalidateQueries({ queryKey: keys.articles(websiteId) });
+      toast.success("Article rewritten");
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+}
+
+export function useIsRewriting(articleId: number) {
+  return useIsMutating({ mutationKey: rewriteMutationKey(articleId) }) > 0;
+}
+
 export function useRefreshFeaturedImage(articleId: number) {
   const qc = useQueryClient();
   return useMutation({

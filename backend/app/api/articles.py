@@ -8,7 +8,10 @@ from app.schemas.article import ArticleDetailResponse
 from app.schemas.article import (
     ArticleScheduleRequest,
     ArticleUpdateRequest,
+    ArticleWriteRequest,
 )
+from app.graphs.article_writer import ArticleWriterContext, article_writer_graph
+from app.providers.llm.self_hosted import SelfHostedLLMProvider
 from app.schemas.wordpress import WordPressPublishRequest, WordPressPublishResponse
 from app.services.credential_cipher import (
     CredentialConfigurationError,
@@ -75,6 +78,48 @@ def get_article(
         )
 
     return article_detail(article)
+
+@router.post(
+    "/{article_id}/rewrite",
+    response_model=ArticleDetailResponse,
+)
+def rewrite_article(
+    article_id: int,
+    payload: ArticleWriteRequest | None = None,
+    db: Session = Depends(get_db),
+):
+    """Writes the article again from its topic and overwrites the saved text.
+
+    The title, meta tags, content and FAQs are replaced. Everything else stays:
+    the WordPress post, status, schedule, slug and featured image.
+    """
+    article = db.get(Article, article_id)
+    if article is None:
+        raise HTTPException(status_code=404, detail="Article not found")
+
+    try:
+        article_writer_graph.invoke(
+            {
+                "topic_id": article.topic_id,
+                "topic": {},
+                "keywords": [],
+                "context": [],
+                "word_count": payload.word_count if payload else None,
+                "article": {},
+                "article_id": article.id,
+            },
+            context=ArticleWriterContext(db=db, llm=SelfHostedLLMProvider()),
+        )
+    except Exception as exc:
+        db.rollback()
+        raise HTTPException(
+            status_code=500,
+            detail=f"Article rewriting failed: {exc}",
+        ) from exc
+
+    db.refresh(article)
+    return article_detail(article)
+
 
 @router.put(
     "/{article_id}",

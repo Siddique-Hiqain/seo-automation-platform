@@ -109,7 +109,13 @@ export function toExportDocument(a: { title: string; metaTitle: string; metaDesc
 
   if (isHtml(a.content)) {
     const faqHtml = faq.length
-      ? ["<h2>Frequently Asked Questions</h2>", ...faq.map((f) => `<h3>${escHtml(f.question)}</h3>\n<p>${escHtml(f.answer)}</p>`)].join("\n")
+      ? [
+          "<h2>Frequently Asked Questions</h2>",
+          ...faq.map(
+            (f) =>
+              `<details>\n<summary style="cursor:pointer"><h3 style="display:inline;margin:0">${escHtml(f.question)}</h3></summary>\n<p>${escHtml(f.answer)}</p>\n</details>`,
+          ),
+        ].join("\n")
       : "";
     const body = [hasH1 ? "" : `<h1>${escHtml(a.title)}</h1>`, a.content.trim(), faqHtml].filter(Boolean).join("\n\n");
     const html = [

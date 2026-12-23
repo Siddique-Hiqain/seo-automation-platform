@@ -88,6 +88,8 @@ export interface LibraryKeyword {
   has_metrics: boolean;
   /** How many topics use this keyword. */
   used_in: number;
+  /** When it was added to the library (naive server datetime). */
+  created_at: string | null;
 }
 
 export interface KeywordLibraryResponse {

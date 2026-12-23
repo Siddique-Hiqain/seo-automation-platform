@@ -18,6 +18,7 @@ import {
   GripVertical,
   HelpCircle,
   ImageIcon,
+  PenLine,
   Plus,
   RefreshCw,
   Save,
@@ -29,15 +30,18 @@ import {
 import { Badge, Button, ButtonLink, Card, Dialog, ErrorState, ProgressRing, Skeleton } from "../components/ui";
 import { Markdown } from "../components/Markdown";
 import { articleStatusLabel, articleStatusTone } from "../components/website/ArticlesTab";
+import { ArticleConfigDialog } from "../components/website/ArticleConfigDialog";
 import { NotFoundPage } from "./NotFoundPage";
 import { ApiError } from "../lib/api";
 import {
   errorMessage,
   useArticle,
   useArticleMetrics,
+  useIsRewriting,
   usePublishArticle,
   useRefreshFeaturedImage,
   useRemoveFeaturedImage,
+  useRewriteArticle,
   useScheduleArticle,
   useTopicKeywords,
   useTopics,
@@ -96,6 +100,10 @@ function Editor({ article }: { article: ArticleDetail }) {
   const publish = usePublishArticle(article.id, article.website_id);
   const schedule = useScheduleArticle(article.id, article.website_id);
   const unschedule = useUnscheduleArticle(article.id, article.website_id);
+  const rewrite = useRewriteArticle(article.id, article.website_id);
+  const rewriting = useIsRewriting(article.id);
+  const [rewriteOpen, setRewriteOpen] = useState(false);
+  const [rewriteWords, setRewriteWords] = useState("");
 
   const [saved, setSaved] = useState<Draft>(() => fromArticle(article));
   const [draft, setDraft] = useState<Draft>(saved);
@@ -139,8 +147,20 @@ function Editor({ article }: { article: ArticleDetail }) {
   const dirty = JSON.stringify(draft) !== JSON.stringify(saved);
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setDraft((d) => ({ ...d, [k]: v }));
 
+  const startRewrite = (target: number | null) => {
+    setRewriteOpen(false);
+    rewrite.mutate(target, {
+      // Show the new text right away; the hook already refreshed the cache.
+      onSuccess: (a) => {
+        const next = fromArticle(a);
+        setSaved(next);
+        setDraft(next);
+      },
+    });
+  };
+
   const save = useCallback(() => {
-    if (!dirty || update.isPending) return;
+    if (!dirty || update.isPending || rewriting) return;
     const payload = {
       title: draft.title,
       meta_title: draft.metaTitle,
@@ -155,7 +175,7 @@ function Editor({ article }: { article: ArticleDetail }) {
       },
       onError: (e) => toast.error(`Couldn't save: ${errorMessage(e)}`),
     });
-  }, [dirty, draft, update]);
+  }, [dirty, draft, update, rewriting]);
 
   // Ctrl/Cmd + S to save
   useEffect(() => {
@@ -264,6 +284,12 @@ function Editor({ article }: { article: ArticleDetail }) {
                 </a>
               ) : null}
             </div>
+            {rewriting && (
+              <p className="mt-3 inline-flex items-center gap-2 rounded-lg bg-brand-500/5 px-3 py-2 text-xs text-brand-700 dark:text-brand-300">
+                <PenLine className="size-3.5" />
+                Rewriting this article. This can take a couple of minutes, and the new version replaces the text below.
+              </p>
+            )}
           </div>
           <div className="flex flex-wrap gap-2">
             <Button variant="secondary" icon={Copy} onClick={() => copy(readableText(draft.content), "Text")}>
@@ -275,7 +301,16 @@ function Editor({ article }: { article: ArticleDetail }) {
             <Button variant="secondary" icon={Download} onClick={download} title="Download with meta tags and FAQs">
               Export
             </Button>
-            <Button icon={Save} onClick={save} loading={update.isPending} disabled={!dirty} className="max-sm:flex-1">
+            <Button
+              variant="secondary"
+              icon={PenLine}
+              loading={rewriting}
+              onClick={() => setRewriteOpen(true)}
+              title="Write this article again from its topic"
+            >
+              {rewriting ? "Rewriting…" : "Rewrite"}
+            </Button>
+            <Button icon={Save} onClick={save} loading={update.isPending} disabled={!dirty || rewriting} className="max-sm:flex-1">
               Save changes
             </Button>
             {integration.isLoading ? (
@@ -475,6 +510,26 @@ function Editor({ article }: { article: ArticleDetail }) {
               Discard & leave
             </Button>
           </>
+        }
+      />
+
+      <ArticleConfigDialog
+        open={rewriteOpen}
+        onClose={() => setRewriteOpen(false)}
+        subtitle={draft.title || "Untitled article"}
+        websiteId={article.website_id}
+        topicId={article.topic_id}
+        wordCount={rewriteWords}
+        onWordCountChange={setRewriteWords}
+        actionLabel="Rewrite"
+        actionIcon={PenLine}
+        onAction={startRewrite}
+        notice={
+          <p className="rounded-lg border border-amber-500/30 bg-amber-500/5 px-3 py-2.5 text-sm text-amber-800 dark:text-amber-300">
+            The title, meta tags, article and FAQs are written again and replace the current ones.
+            {dirty ? " Your unsaved edits will be lost." : ""} The featured image, status and WordPress post stay.
+            {article.wp_post_id ? " Update the WordPress post afterwards to publish the new version." : ""}
+          </p>
         }
       />
 
